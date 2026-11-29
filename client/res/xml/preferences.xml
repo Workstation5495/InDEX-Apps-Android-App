@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <PreferenceScreen android:key="cat_general" android:title="General">
+        <ListPreference
+            android:key="language"
+            android:title="Language"
+            android:defaultValue="en" />
+        <ListPreference
+            android:key="design_mode"
+            android:title="Theme"
+            android:defaultValue="orig_dark" />
+        <ListPreference
+            android:key="screen_orientation"
+            android:title="Screen Orientation"
+            android:defaultValue="sensor" />
+        <ListPreference
+            android:key="default_category"
+            android:title="Startup Category"
+            android:defaultValue="0" />
+        <ListPreference
+            android:key="default_sort"
+            android:title="Default Sort Order"
+            android:defaultValue="0" />
+        <CheckBoxPreference
+            android:key="confirm_exit"
+            android:title="Confirm Before Exit"
+            android:defaultValue="false" />
+    </PreferenceScreen>
+
+    <PreferenceScreen android:key="cat_banner" android:title="Banner &amp; Header">
+        <EditTextPreference
+            android:key="custom_title"
+            android:title="Store Title"
+            android:defaultValue="InDEX Apps"
+            android:singleLine="true" />
+        <Preference
+            android:key="pref_pick_icon"
+            android:title="Choose Custom Icon" />
+        <Preference
+            android:key="pref_reset_icon"
+            android:title="Reset Icon" />
+        <CheckBoxPreference
+            android:key="show_banner"
+            android:title="Show Featured Banner"
+            android:defaultValue="true" />
+        <CheckBoxPreference
+            android:key="banner_border"
+            android:title="Banner Thin Border"
+            android:defaultValue="true" />
+        <Preference
+            android:key="pref_pick_banner"
+            android:title="Choose Custom Banner" />
+        <Preference
+            android:key="pref_reset_banner"
+            android:title="Reset Banner to Default" />
+    </PreferenceScreen>
+
+    <PreferenceScreen android:key="cat_catalog" android:title="Catalog &amp; List">
+        <CheckBoxPreference
+            android:key="hide_incompatible"
+            android:title="Hide Incompatible Apps"
+            android:defaultValue="true" />
+        <CheckBoxPreference
+            android:key="show_meta_in_list"
+            android:title="Show Version &amp; Size"
+            android:defaultValue="true" />
+        <CheckBoxPreference
+            android:key="show_dev_in_list"
+            android:title="Show Developer Name"
+            android:defaultValue="true" />
+        <ListPreference
+            android:key="list_icon_size"
+            android:title="List Icon Size"
+            android:defaultValue="48" />
+        <CheckBoxPreference
+            android:key="compact_rows"
+            android:title="Compact List Rows"
+            android:defaultValue="false" />
+        <CheckBoxPreference
+            android:key="auto_refresh_resume"
+            android:title="Auto-refresh on Resume"
+            android:defaultValue="false" />
+        <CheckBoxPreference
+            android:key="enable_image_cache"
+            android:title="Disk Image Cache"
+            android:defaultValue="true" />
+    </PreferenceScreen>
+
+    <PreferenceScreen android:key="cat_server" android:title="Server &amp; Network">
+        <EditTextPreference
+            android:key="server_url"
+            android:title="Instance URL (FDFE)"
+            android:defaultValue="http://api.oldmarket.xyz:5000/fdfe"
+            android:singleLine="true" />
+        <Preference
+            android:key="pref_test_server"
+            android:title="Test Connection" />
+        <ListPreference
+            android:key="network_timeout"
+            android:title="Connection Timeout"
+            android:defaultValue="8000" />
+        <ListPreference
+            android:key="user_agent_mode"
+            android:title="User-Agent"
+            android:defaultValue="index" />
+        <CheckBoxPreference
+            android:key="verify_sha256"
+            android:title="Verify APK SHA-256"
+            android:defaultValue="true" />
+        <Preference
+            android:key="pref_server_stats"
+            android:title="Connection &amp; Device Info" />
+    </PreferenceScreen>
+
+    <PreferenceScreen android:key="cat_downloads" android:title="Downloads &amp; Storage">
+        <CheckBoxPreference
+            android:key="wifi_only"
+            android:title="Download over Wi-Fi Only"
+            android:defaultValue="false" />
+        <CheckBoxPreference
+            android:key="auto_install"
+            android:title="Auto-launch Installer"
+            android:defaultValue="true" />
+        <CheckBoxPreference
+            android:key="delete_apk_after"
+            android:title="Clean Old APKs Before Download"
+            android:defaultValue="false" />
+        <CheckBoxPreference
+            android:key="keep_dl_notif"
+            android:title="Keep Completion Notification"
+            android:defaultValue="true" />
+        <Preference
+            android:key="pref_open_dl_folder"
+            android:title="Download Folder" />
+        <Preference
+            android:key="pref_clear_cache"
+            android:title="Clear Cache &amp; Downloaded APKs" />
+    </PreferenceScreen>
+
+    <PreferenceScreen android:key="cat_sync" android:title="Notifications &amp; Background">
+        <CheckBoxPreference
+            android:key="bg_sync_enabled"
+            android:title="Recommendation Notifications"
+            android:defaultValue="true" />
+        <CheckBoxPreference
+            android:key="notify_sound"
+            android:title="Notification Sound"
+            android:defaultValue="true" />
+        <CheckBoxPreference
+            android:key="notify_vibrate"
+            android:title="Notification Vibration"
+            android:defaultValue="true" />
+        <ListPreference
+            android:key="bg_sync_hours_str"
+            android:title="Check-in Interval"
+            android:defaultValue="4" />
+        <Preference
+            android:key="pref_sync_now"
+            android:title="Run Check-in Now" />
+    </PreferenceScreen>
+
+    <PreferenceScreen android:key="cat_reset" android:title="Info &amp; Reset">
+        <Preference
+            android:key="pref_open_about"
+            android:title="About InDEX Apps" />
+        <Preference
+            android:key="pref_factory_reset"
+            android:title="Reset All &amp; Re-run Initial Setup" />
+    </PreferenceScreen>
+
+</PreferenceScreen>
