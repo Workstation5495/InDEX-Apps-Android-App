@@ -139,7 +139,7 @@ public class MainActivity extends Activity {
         }
     };
 
-    private final HoloBar.MenuCallback menuCallback = new HoloBar.MenuCallback() {
+    private final LegacyBar.MenuCallback menuCallback = new LegacyBar.MenuCallback() {
         @Override
         public void onSearchQuery(String query) {
             final String clean = query == null ? "" : query.trim();
@@ -216,9 +216,7 @@ public class MainActivity extends Activity {
             AccountHelper.showAccountDialog(MainActivity.this, new Runnable() {
                 @Override
                 public void run() {
-                    if (Build.VERSION.SDK_INT >= 11) {
-                        invalidateOptionsMenu();
-                    }
+                    HoloBar.invalidateMenu(MainActivity.this);
                 }
             });
         }
@@ -290,9 +288,7 @@ public class MainActivity extends Activity {
         if (detailPanel != null) {
             detailPanel.refreshActionButtons();
         }
-        if (Build.VERSION.SDK_INT >= 11) {
-            invalidateOptionsMenu();
-        }
+        HoloBar.invalidateMenu(this);
     }
 
     @Override
@@ -425,13 +421,21 @@ public class MainActivity extends Activity {
     }
 
     private void showSearchInputDialog() {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        int p = ThemeHelper.dp(this, 14);
+        wrap.setPadding(p, ThemeHelper.dp(this, 6), p, ThemeHelper.dp(this, 4));
         final EditText input = new EditText(this);
         input.setSingleLine(true);
         input.setHint(Strings.searchHint(this));
         input.setText(searchQuery);
+        if (searchQuery != null && searchQuery.length() > 0) {
+            input.setSelection(searchQuery.length());
+        }
+        wrap.addView(input);
         new AlertDialog.Builder(this)
                 .setTitle(Strings.searchHint(this))
-                .setView(input)
+                .setView(wrap)
                 .setPositiveButton(Strings.t(this, "Найти", "Search"), new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
@@ -655,6 +659,7 @@ public class MainActivity extends Activity {
 
         // 4. ListView with Pagination Footer
         listView = new ListView(this);
+        listView.setCacheColorHint(0);
         if (ThemeHelper.isOriginal(this)) {
             listView.setDivider(null);
             listView.setDividerHeight(ThemeHelper.dp(this, smallW ? 4 : 6));
@@ -779,6 +784,8 @@ public class MainActivity extends Activity {
         btn.setTextSize(smallW ? 11 : 13);
         btn.setPadding(ThemeHelper.dp(this, 2), 0, ThemeHelper.dp(this, 2), 0);
         btn.setSingleLine(true);
+        btn.setMinHeight(0);
+        btn.setMinimumHeight(0);
         btn.setBackgroundColor(Color.TRANSPARENT);
         btn.setOnClickListener(new View.OnClickListener() {
             @Override

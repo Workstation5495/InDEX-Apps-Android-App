@@ -184,42 +184,55 @@ public class DevActivity extends Activity {
         @Override
         public View getView(int position, View convertView, ViewGroup parent) {
             final AppItem item = myApps.get(position);
-            LinearLayout row = new LinearLayout(DevActivity.this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            int p = ThemeHelper.dp(DevActivity.this, 10);
-            row.setPadding(p, p, p, p);
-            if (ThemeHelper.isOriginal(DevActivity.this)) {
-                ThemeHelper.styleOriginalRow(DevActivity.this, row);
+            LinearLayout row;
+            ImageView iv;
+            TextView title;
+            TextView sub;
+            if (convertView instanceof LinearLayout && convertView.getTag() instanceof View[]) {
+                row = (LinearLayout) convertView;
+                View[] refs = (View[]) row.getTag();
+                iv = (ImageView) refs[0];
+                title = (TextView) refs[1];
+                sub = (TextView) refs[2];
+            } else {
+                row = new LinearLayout(DevActivity.this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                int p = ThemeHelper.dp(DevActivity.this, 10);
+                row.setPadding(p, p, p, p);
+                if (ThemeHelper.isOriginal(DevActivity.this)) {
+                    ThemeHelper.styleOriginalRow(DevActivity.this, row);
+                }
+
+                iv = new ImageView(DevActivity.this);
+                int sz = ThemeHelper.dp(DevActivity.this, 44);
+                LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(sz, sz);
+                ilp.rightMargin = ThemeHelper.dp(DevActivity.this, 10);
+                row.addView(iv, ilp);
+
+                LinearLayout info = new LinearLayout(DevActivity.this);
+                info.setOrientation(LinearLayout.VERTICAL);
+                title = new TextView(DevActivity.this);
+                title.setTypeface(Typeface.DEFAULT_BOLD);
+                info.addView(title);
+
+                sub = new TextView(DevActivity.this);
+                sub.setTextSize(12);
+                sub.setTextColor(Color.GRAY);
+                info.addView(sub);
+                row.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                TextView badge = new TextView(DevActivity.this);
+                badge.setText("›");
+                badge.setTextSize(20);
+                badge.setTextColor(ThemeHelper.accentColor(DevActivity.this));
+                badge.setPadding(ThemeHelper.dp(DevActivity.this, 8), 0, ThemeHelper.dp(DevActivity.this, 4), 0);
+                row.addView(badge);
+                row.setTag(new View[]{iv, title, sub});
             }
-
-            ImageView iv = new ImageView(DevActivity.this);
-            int sz = ThemeHelper.dp(DevActivity.this, 44);
             ImageLoader.get(DevActivity.this).load(item.iconUrl, iv, R.drawable.ic_launcher);
-            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(sz, sz);
-            ilp.rightMargin = ThemeHelper.dp(DevActivity.this, 10);
-            row.addView(iv, ilp);
-
-            LinearLayout info = new LinearLayout(DevActivity.this);
-            info.setOrientation(LinearLayout.VERTICAL);
-            TextView title = new TextView(DevActivity.this);
             title.setText(item.name + "  v" + item.versionName);
-            title.setTypeface(Typeface.DEFAULT_BOLD);
-            info.addView(title);
-
-            TextView sub = new TextView(DevActivity.this);
             sub.setText(item.packageName);
-            sub.setTextSize(12);
-            sub.setTextColor(Color.GRAY);
-            info.addView(sub);
-            row.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-            TextView badge = new TextView(DevActivity.this);
-            badge.setText("›");
-            badge.setTextSize(20);
-            badge.setTextColor(ThemeHelper.accentColor(DevActivity.this));
-            badge.setPadding(ThemeHelper.dp(DevActivity.this, 8), 0, ThemeHelper.dp(DevActivity.this, 4), 0);
-            row.addView(badge);
             return row;
         }
     }

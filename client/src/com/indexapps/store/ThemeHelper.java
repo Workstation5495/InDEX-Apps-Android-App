@@ -138,6 +138,11 @@ public final class ThemeHelper {
         sld.addState(new int[]{}, normal);
 
         btn.setBackgroundDrawable(sld);
+        btn.setMinHeight(0);
+        btn.setMinimumHeight(0);
+        if (Build.VERSION.SDK_INT < 11) {
+            btn.setPadding(dp(ctx, 8), dp(ctx, 4), dp(ctx, 8), dp(ctx, 4));
+        }
         btn.setTextColor(Color.parseColor("#F4F6F4"));
         btn.setTypeface(null, Typeface.BOLD);
         btn.setShadowLayer(1.0f, 0f, 1f, 0x66000000);
@@ -169,6 +174,11 @@ public final class ThemeHelper {
         sld.addState(new int[]{}, normal);
 
         btn.setBackgroundDrawable(sld);
+        btn.setMinHeight(0);
+        btn.setMinimumHeight(0);
+        if (Build.VERSION.SDK_INT < 11) {
+            btn.setPadding(dp(ctx, 8), dp(ctx, 4), dp(ctx, 8), dp(ctx, 4));
+        }
         btn.setTextColor(light ? Color.parseColor("#1C2024") : Color.parseColor("#E4E7EA"));
         btn.setTypeface(null, Typeface.BOLD);
         btn.setShadowLayer(light ? 0f : 1.0f, 0f, 1f, light ? 0 : 0x66000000);

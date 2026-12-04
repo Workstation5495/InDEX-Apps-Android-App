@@ -254,9 +254,10 @@ public class DownloadService extends Service {
             long total = conn.getContentLength();
             if (total <= 0) total = deliverySize;
 
-            is = new java.io.BufferedInputStream(conn.getInputStream(), 262144);
-            fos = new java.io.BufferedOutputStream(new FileOutputStream(tmpFile), 262144);
-            byte[] buf = new byte[262144];
+            int bufSize = Build.VERSION.SDK_INT >= 11 ? 262144 : 65536;
+            is = new java.io.BufferedInputStream(conn.getInputStream(), bufSize);
+            fos = new java.io.BufferedOutputStream(new FileOutputStream(tmpFile), bufSize);
+            byte[] buf = new byte[bufSize];
             long downloaded = 0;
             int read;
             long lastNotify = 0;
@@ -354,19 +355,9 @@ public class DownloadService extends Service {
 
         Notification n;
         if (Build.VERSION.SDK_INT >= 11) {
-            Notification.Builder b = new Notification.Builder(this)
-                    .setSmallIcon(android.R.drawable.stat_sys_download)
-                    .setContentTitle(appName)
-                    .setContentText(text)
-                    .setOngoing(true)
-                    .setOnlyAlertOnce(true)
-                    .setContentIntent(pi);
-            if (Build.VERSION.SDK_INT >= 14) {
-                b.setProgress(100, pct, pct == 0);
-            }
             Bitmap thumb = BitmapFactory.decodeResource(getResources(), Prefs.getLauncherIconRes(this));
-            if (thumb != null) b.setLargeIcon(thumb);
-            n = b.getNotification();
+            n = NotifApi11.buildProgress(this, android.R.drawable.stat_sys_download,
+                    appName, text, pct, pi, thumb);
         } else {
             n = new Notification(android.R.drawable.stat_sys_download, appName + ": " + text, System.currentTimeMillis());
             n.flags |= Notification.FLAG_ONGOING_EVENT;
@@ -391,18 +382,9 @@ public class DownloadService extends Service {
         }
         Notification n;
         if (Build.VERSION.SDK_INT >= 11) {
-            Notification.Builder b = new Notification.Builder(this)
-                    .setSmallIcon(R.drawable.stat_sys_install_complete)
-                    .setTicker(appName + " — " + text)
-                    .setContentTitle(appName)
-                    .setContentText(text)
-                    .setWhen(System.currentTimeMillis())
-                    .setAutoCancel(true)
-                    .setContentIntent(pi);
-            if (defaults != 0) b.setDefaults(defaults);
             Bitmap thumb = BitmapFactory.decodeResource(getResources(), Prefs.getLauncherIconRes(this));
-            if (thumb != null) b.setLargeIcon(thumb);
-            n = b.getNotification();
+            n = NotifApi11.buildAlert(this, R.drawable.stat_sys_install_complete,
+                    appName + " — " + text, appName, text, defaults, pi, thumb);
         } else {
             n = new Notification(R.drawable.stat_sys_install_complete, appName + " — " + text, System.currentTimeMillis());
             n.flags |= Notification.FLAG_AUTO_CANCEL;
@@ -424,16 +406,8 @@ public class DownloadService extends Service {
 
         Notification n;
         if (Build.VERSION.SDK_INT >= 11) {
-            Notification.Builder b = new Notification.Builder(this)
-                    .setSmallIcon(android.R.drawable.stat_notify_error)
-                    .setTicker(text)
-                    .setContentTitle(appName)
-                    .setContentText(text)
-                    .setWhen(System.currentTimeMillis())
-                    .setAutoCancel(true)
-                    .setContentIntent(pi);
-            if (defaults != 0) b.setDefaults(defaults);
-            n = b.getNotification();
+            n = NotifApi11.buildAlert(this, android.R.drawable.stat_notify_error,
+                    text, appName, text, defaults, pi, null);
         } else {
             n = new Notification(android.R.drawable.stat_notify_error, text, System.currentTimeMillis());
             n.flags |= Notification.FLAG_AUTO_CANCEL;

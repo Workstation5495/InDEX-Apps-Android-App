@@ -75,7 +75,7 @@ public final class LegacyBar {
         btn.setBackgroundDrawable(sld);
         btn.setScaleType(ImageView.ScaleType.FIT_CENTER);
         boolean smallW = ThemeHelper.isSmallWidth(act);
-        int p = ThemeHelper.dp(act, smallW ? 4 : 5);
+        int p = ThemeHelper.dp(act, smallW ? 3 : 5);
         btn.setPadding(p, p, p, p);
         int w = ThemeHelper.dp(act, smallW ? 28 : 34);
         int h = ThemeHelper.dp(act, 40);
@@ -97,7 +97,18 @@ public final class LegacyBar {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         int hPad = ThemeHelper.dp(act, smallW ? 4 : 8);
         bar.setPadding(hPad, 0, hPad, 0);
-        ThemeHelper.styleOriginalActionBar(act, bar);
+        StateListDrawable barSld = new StateListDrawable();
+        int topN = lightBar ? Color.parseColor("#F8F9FA") : Color.parseColor("#25292E");
+        int botN = lightBar ? Color.parseColor("#E2E5E9") : Color.parseColor("#181B1E");
+        int topP = lightBar ? Color.parseColor("#E2E5E9") : Color.parseColor("#1A1D21");
+        int botP = lightBar ? Color.parseColor("#CED3D9") : Color.parseColor("#121417");
+        barSld.addState(new int[]{android.R.attr.state_pressed},
+                new android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[]{topP, botP}));
+        barSld.addState(new int[]{},
+                new android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[]{topN, botN}));
+        bar.setBackgroundDrawable(barSld);
 
         ImageView icon = new ImageView(act);
         Bitmap customBmp = null;
@@ -211,7 +222,18 @@ public final class LegacyBar {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         int hPad = ThemeHelper.dp(act, 8);
         bar.setPadding(hPad, 0, hPad, 0);
-        ThemeHelper.styleOriginalActionBar(act, bar);
+        StateListDrawable barSld = new StateListDrawable();
+        int topN = lightBar ? Color.parseColor("#F8F9FA") : Color.parseColor("#25292E");
+        int botN = lightBar ? Color.parseColor("#E2E5E9") : Color.parseColor("#181B1E");
+        int topP = lightBar ? Color.parseColor("#E2E5E9") : Color.parseColor("#1A1D21");
+        int botP = lightBar ? Color.parseColor("#CED3D9") : Color.parseColor("#121417");
+        barSld.addState(new int[]{android.R.attr.state_pressed},
+                new android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[]{topP, botP}));
+        barSld.addState(new int[]{},
+                new android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[]{topN, botN}));
+        bar.setBackgroundDrawable(barSld);
 
         bar.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -229,7 +251,18 @@ public final class LegacyBar {
         bar.addView(backTv);
 
         ImageView icon = new ImageView(act);
-        icon.setImageResource(Prefs.getLauncherIconRes(act));
+        Bitmap customBmp = null;
+        try {
+            File cf = Prefs.getCustomIconFile(act);
+            if (cf != null && cf.exists()) {
+                customBmp = BitmapFactory.decodeFile(cf.getAbsolutePath());
+            }
+        } catch (Throwable ignored) {}
+        if (customBmp != null) {
+            icon.setImageBitmap(customBmp);
+        } else {
+            icon.setImageResource(Prefs.getLauncherIconRes(act));
+        }
         icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
         int iconSz = ThemeHelper.dp(act, 26);
         LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(iconSz, iconSz);

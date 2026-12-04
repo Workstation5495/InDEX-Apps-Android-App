@@ -115,6 +115,7 @@ public final class AccountHelper {
             TextView emailTv = new TextView(act);
             emailTv.setText(email);
             emailTv.setTextSize(13);
+            if (android.os.Build.VERSION.SDK_INT < 11) emailTv.setTextColor(0xFFD0D6DC);
             infoCol.addView(emailTv);
         }
         int uid = Prefs.getAccountUserId(act);
@@ -122,6 +123,7 @@ public final class AccountHelper {
             TextView uidTv = new TextView(act);
             uidTv.setText("ID #" + uid);
             uidTv.setTextSize(12);
+            if (android.os.Build.VERSION.SDK_INT < 11) uidTv.setTextColor(0xFFB0B8C0);
             infoCol.addView(uidTv);
         }
         avRow.addView(infoCol, new LinearLayout.LayoutParams(
@@ -131,6 +133,7 @@ public final class AccountHelper {
         TextView srvTv = new TextView(act);
         srvTv.setPadding(0, ThemeHelper.dp(act, 10), 0, 0);
         srvTv.setTextSize(12);
+        if (android.os.Build.VERSION.SDK_INT < 11) srvTv.setTextColor(0xFFB0B8C0);
         srvTv.setText(Strings.t(act, "Сервер: ", "Server: ") + Prefs.getServerUrl(act));
         root.addView(srvTv);
 
@@ -202,6 +205,7 @@ public final class AccountHelper {
         avRow.addView(avView, avLp);
 
         final TextView statusTv = new TextView(act);
+        if (android.os.Build.VERSION.SDK_INT < 11) statusTv.setTextColor(0xFFEAECEF);
         statusTv.setText(Prefs.isLoggedIn(act)
                 ? Strings.t(act, "Вы вошли как: ", "Signed in as: ") + Prefs.getAccountName(act)
                 : Strings.t(act, "Войдите в аккаунт OldMarket", "Sign in to your OldMarket account"));
@@ -231,6 +235,7 @@ public final class AccountHelper {
                 LinearLayout.LayoutParams.MATCH_PARENT, ThemeHelper.dp(act, 72)));
 
         final TextView captchaHint = new TextView(act);
+        if (android.os.Build.VERSION.SDK_INT < 11) captchaHint.setTextColor(0xFFB0B8C0);
         captchaHint.setText(Strings.t(act, "Нажмите на картинку, чтобы обновить капчу", "Tap image to refresh captcha"));
         captchaHint.setTextSize(11);
         captchaBox.addView(captchaHint);

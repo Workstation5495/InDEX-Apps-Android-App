@@ -46,6 +46,24 @@ public final class HoloBar {
 
     public interface MenuCallback extends LegacyBar.MenuCallback {}
 
+    public static void invalidateMenu(Activity act) {
+        if (act != null && Build.VERSION.SDK_INT >= 11) {
+            act.invalidateOptionsMenu();
+        }
+    }
+
+    public static void setActionBarIcon(Activity act, int resId) {
+        if (act != null && Build.VERSION.SDK_INT >= 14 && act.getActionBar() != null) {
+            act.getActionBar().setIcon(resId);
+        }
+    }
+
+    public static void setPrefIcon(android.preference.Preference pref, int resId) {
+        if (pref != null && Build.VERSION.SDK_INT >= 11) {
+            pref.setIcon(resId);
+        }
+    }
+
     private static boolean applyOriginalBarBg(Activity act, ActionBar ab) {
         boolean lightBar = ThemeHelper.isOriginalLight(act) && Build.VERSION.SDK_INT < 14;
         int top = lightBar ? Color.parseColor("#F4F5F4") : Color.parseColor("#25292E");
@@ -133,7 +151,16 @@ public final class HoloBar {
         return LegacyBar.buildBarIconButton(act, assetName, fallbackRes, lightBar, onClick);
     }
 
-    public static void setupMainMenu(Activity act, Menu menu, final MenuCallback cb) {
+    public static void setupDetailMenu(Activity act, Menu menu) {
+        MenuItem share = menu.add(0, 101, 0, Strings.t(act, "Поделиться", "Share"));
+        share.setIcon(android.R.drawable.ic_menu_share);
+        share.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+        MenuItem flag = menu.add(0, 102, 1, Strings.t(act, "Пожаловаться", "Flag as inappropriate"));
+        flag.setIcon(android.R.drawable.ic_menu_info_details);
+        flag.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+    }
+
+    public static void setupMainMenu(Activity act, Menu menu, final LegacyBar.MenuCallback cb) {
         menu.clear();
         boolean lightBar = ThemeHelper.isOriginalLight(act) && Build.VERSION.SDK_INT < 14;
 
@@ -242,7 +269,7 @@ public final class HoloBar {
         }
     }
 
-    public static boolean handleMenuItem(MenuItem item, MenuCallback cb) {
+    public static boolean handleMenuItem(MenuItem item, LegacyBar.MenuCallback cb) {
         switch (item.getItemId()) {
             case 3: cb.onSort(); return true;
             case 4: cb.onSettings(); return true;

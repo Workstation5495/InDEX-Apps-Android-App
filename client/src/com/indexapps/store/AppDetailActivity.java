@@ -94,12 +94,7 @@ public class AppDetailActivity extends Activity {
             menu.clear();
             return false;
         }
-        MenuItem share = menu.add(0, 101, 0, Strings.t(this, "Поделиться", "Share"));
-        share.setIcon(android.R.drawable.ic_menu_share);
-        share.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
-        MenuItem flag = menu.add(0, 102, 1, Strings.t(this, "Пожаловаться", "Flag as inappropriate"));
-        flag.setIcon(android.R.drawable.ic_menu_info_details);
-        flag.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+        HoloBar.setupDetailMenu(this, menu);
         return true;
     }
 

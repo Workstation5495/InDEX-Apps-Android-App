@@ -275,8 +275,10 @@ public class DetailPanel {
             Button b = new Button(act);
             b.setText(Strings.t(act, "Разрешения (" + app.permissions.size() + ")", "Permissions (" + app.permissions.size() + ")"));
             b.setTextSize(12);
-            b.setPadding(hp, 0, hp, 0);
             ThemeHelper.styleOriginalNeutralButton(act, b);
+            b.setMinWidth(0);
+            b.setMinimumWidth(0);
+            b.setPadding(hp, 0, hp, 0);
             b.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -291,8 +293,10 @@ public class DetailPanel {
             Button b = new Button(act);
             b.setText(Strings.t(act, "Сайт", "Website"));
             b.setTextSize(12);
-            b.setPadding(hp, 0, hp, 0);
             ThemeHelper.styleOriginalNeutralButton(act, b);
+            b.setMinWidth(0);
+            b.setMinimumWidth(0);
+            b.setPadding(hp, 0, hp, 0);
             b.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -307,8 +311,10 @@ public class DetailPanel {
             Button b = new Button(act);
             b.setText("Email");
             b.setTextSize(12);
-            b.setPadding(hp, 0, hp, 0);
             ThemeHelper.styleOriginalNeutralButton(act, b);
+            b.setMinWidth(0);
+            b.setMinimumWidth(0);
+            b.setPadding(hp, 0, hp, 0);
             b.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -778,7 +784,8 @@ public class DetailPanel {
             verLabel.setTextColor(ThemeHelper.isOriginal(act) ? ThemeHelper.accentColor(act)
                     : (ThemeHelper.isLightTheme(act) ? 0xFF1A1D1A : 0xFFFFFFFF));
         }
-        final int textCol = ThemeHelper.isLightTheme(act) ? 0xFF1A1D1A : 0xFFFFFFFF;
+        final int textCol = (android.os.Build.VERSION.SDK_INT < 11 || ThemeHelper.isLightTheme(act))
+                ? 0xFF1A1D1A : 0xFFFFFFFF;
         String[] labels = new String[availableVersions.size()];
         for (int i = 0; i < availableVersions.size(); i++) {
             ApiClient.AppVersion v = availableVersions.get(i);

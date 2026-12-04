@@ -226,17 +226,8 @@ public class SyncService extends Service {
 
         Notification n;
         if (Build.VERSION.SDK_INT >= 11) {
-            Notification.Builder b = new Notification.Builder(this)
-                    .setSmallIcon(R.drawable.stat_notify_marketplace_update)
-                    .setTicker(rec.title)
-                    .setContentTitle(rec.title)
-                    .setContentText(rec.message)
-                    .setWhen(System.currentTimeMillis())
-                    .setAutoCancel(true)
-                    .setContentIntent(pi);
-            if (defaults != 0) b.setDefaults(defaults);
-            if (thumb != null) b.setLargeIcon(thumb);
-            n = b.getNotification();
+            n = NotifApi11.buildAlert(this, R.drawable.stat_notify_marketplace_update,
+                    rec.title, rec.title, rec.message, defaults, pi, thumb);
         } else {
             n = new Notification(R.drawable.stat_notify_marketplace_update,
                     rec.title, System.currentTimeMillis());

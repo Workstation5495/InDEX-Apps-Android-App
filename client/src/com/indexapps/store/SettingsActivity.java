@@ -328,10 +328,11 @@ public class SettingsActivity extends PreferenceActivity {
                 public boolean onPreferenceChange(Preference p, Object newVal) {
                     boolean enabled = Boolean.TRUE.equals(newVal);
                     Prefs.applyLauncherIconAlias(SettingsActivity.this, enabled);
-                    if (Build.VERSION.SDK_INT >= 14 && getActionBar() != null) {
+                    if (Build.VERSION.SDK_INT >= 14) {
                         File cf = Prefs.getCustomIconFile(SettingsActivity.this);
                         if (cf == null || !cf.exists()) {
-                            getActionBar().setIcon(enabled ? R.drawable.ic_launcher_newyear : R.drawable.ic_launcher);
+                            HoloBar.setActionBarIcon(SettingsActivity.this,
+                                    enabled ? R.drawable.ic_launcher_newyear : R.drawable.ic_launcher);
                         }
                     }
                     Toast.makeText(SettingsActivity.this,
@@ -708,7 +709,7 @@ public class SettingsActivity extends PreferenceActivity {
                     ? Strings.t(this, "Вход выполнен: ", "Signed in as: ") + Prefs.getAccountName(this)
                     : Strings.t(this, "Вход в аккаунт, профиль и веб-панель", "Sign in, profile and web console"));
             if (Build.VERSION.SDK_INT >= 11 && ThemeHelper.isLightTheme(this)) {
-                pAcc.setIcon(R.drawable.ic_clean_account_dark);
+                HoloBar.setPrefIcon(pAcc, R.drawable.ic_clean_account_dark);
             }
         }
         Preference pAccManage = findPreference("pref_account_manage");
@@ -720,7 +721,7 @@ public class SettingsActivity extends PreferenceActivity {
         pReset.setTitle(Strings.aboutTitle(this));
         pReset.setSummary(Strings.t(this, "Версия, ссылки и сброс", "Version, links & reset"));
         if (Build.VERSION.SDK_INT >= 11 && ThemeHelper.isLightTheme(this)) {
-            pReset.setIcon(R.drawable.ic_clean_readme_dark);
+            HoloBar.setPrefIcon(pReset, R.drawable.ic_clean_readme_dark);
         }
         findPreference("pref_open_about").setTitle(Strings.aboutTitle(this));
         findPreference("pref_factory_reset").setTitle(Strings.t(this, "Сбросить всё", "Reset All"));
