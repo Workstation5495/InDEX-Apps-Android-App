@@ -24,7 +24,7 @@ $Adb = Join-Path $SdkDir "platform-tools\adb.exe"
 $Keystore = Join-Path $Root "debug.keystore"
 $UnsignedApk = Join-Path $BuildDir "app-unsigned.apk"
 $AlignedApk = Join-Path $BuildDir "app-aligned.apk"
-$FinalApk = Join-Path $BuildDir "InDEX-Apps-26.0.0.apk"
+$FinalApk = Join-Path $BuildDir "InDEX-Apps-26.0.1.apk"
 
 if (Test-Path $BuildDir) { Remove-Item $BuildDir -Recurse -Force }
 if (Test-Path $GenDir) { Remove-Item $GenDir -Recurse -Force }
