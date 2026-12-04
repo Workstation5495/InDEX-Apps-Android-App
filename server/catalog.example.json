@@ -1,0 +1,25 @@
+{
+  "apps": [
+    {
+      "id": "com.example.app",
+      "packageName": "com.example.app",
+      "name": "Example App",
+      "developer": "Example Developer",
+      "category": "Apps",
+      "versionName": "1.0.0",
+      "versionCode": 1,
+      "minSdk": 9,
+      "abi": "universal",
+      "sizeBytes": 0,
+      "sha256": "",
+      "iconUrl": "/icons/com.example.app.png",
+      "apkUrl": "/apks/com.example.app.apk",
+      "summaryRu": "Краткое описание приложения",
+      "summaryEn": "Short app summary",
+      "descRu": "Подробное описание приложения.",
+      "descEn": "Detailed app description.",
+      "updatedAt": "2026-01-01",
+      "screenshots": []
+    }
+  ]
+}
