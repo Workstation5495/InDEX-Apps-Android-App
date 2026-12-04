@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <PreferenceScreen android:key="cat_general" android:title="General">
+    <PreferenceScreen android:key="cat_general" android:icon="@drawable/ic_cat_general" android:title="General">
         <ListPreference
             android:key="language"
             android:title="Language"
@@ -28,12 +28,16 @@
             android:defaultValue="false" />
     </PreferenceScreen>
 
-    <PreferenceScreen android:key="cat_banner" android:title="Banner &amp; Header">
+    <PreferenceScreen android:key="cat_banner" android:icon="@drawable/ic_cat_banner" android:title="Banner &amp; Header">
         <EditTextPreference
             android:key="custom_title"
             android:title="Store Title"
             android:defaultValue="InDEX Apps"
             android:singleLine="true" />
+        <CheckBoxPreference
+            android:key="new_year_icon"
+            android:title="New Year Icon"
+            android:defaultValue="false" />
         <Preference
             android:key="pref_pick_icon"
             android:title="Choose Custom Icon" />
@@ -56,7 +60,7 @@
             android:title="Reset Banner to Default" />
     </PreferenceScreen>
 
-    <PreferenceScreen android:key="cat_catalog" android:title="Catalog &amp; List">
+    <PreferenceScreen android:key="cat_catalog" android:icon="@drawable/ic_cat_catalog" android:title="Catalog &amp; List">
         <CheckBoxPreference
             android:key="hide_incompatible"
             android:title="Hide Incompatible Apps"
@@ -87,11 +91,11 @@
             android:defaultValue="true" />
     </PreferenceScreen>
 
-    <PreferenceScreen android:key="cat_server" android:title="Server &amp; Network">
+    <PreferenceScreen android:key="cat_server" android:icon="@drawable/ic_cat_server" android:title="Server &amp; Network">
         <EditTextPreference
             android:key="server_url"
             android:title="Instance URL (FDFE)"
-            android:defaultValue="http://api.oldmarket.xyz:5000/fdfe"
+            android:defaultValue="http://api.oldmarket.xyz/fdfe"
             android:singleLine="true" />
         <Preference
             android:key="pref_test_server"
@@ -100,6 +104,10 @@
             android:key="network_timeout"
             android:title="Connection Timeout"
             android:defaultValue="8000" />
+        <ListPreference
+            android:key="network_retries"
+            android:title="Auto-retry Attempts"
+            android:defaultValue="2" />
         <ListPreference
             android:key="user_agent_mode"
             android:title="User-Agent"
@@ -113,7 +121,7 @@
             android:title="Connection &amp; Device Info" />
     </PreferenceScreen>
 
-    <PreferenceScreen android:key="cat_downloads" android:title="Downloads &amp; Storage">
+    <PreferenceScreen android:key="cat_downloads" android:icon="@drawable/ic_cat_downloads" android:title="Downloads &amp; Storage">
         <CheckBoxPreference
             android:key="wifi_only"
             android:title="Download over Wi-Fi Only"
@@ -138,7 +146,7 @@
             android:title="Clear Cache &amp; Downloaded APKs" />
     </PreferenceScreen>
 
-    <PreferenceScreen android:key="cat_sync" android:title="Notifications &amp; Background">
+    <PreferenceScreen android:key="cat_sync" android:icon="@drawable/ic_cat_sync" android:title="Notifications &amp; Background">
         <CheckBoxPreference
             android:key="bg_sync_enabled"
             android:title="Recommendation Notifications"
@@ -160,7 +168,19 @@
             android:title="Run Check-in Now" />
     </PreferenceScreen>
 
-    <PreferenceScreen android:key="cat_reset" android:title="Info &amp; Reset">
+    <PreferenceScreen
+        android:key="cat_account"
+        android:icon="@drawable/ic_clean_account"
+        android:title="Account">
+        <Preference
+            android:key="pref_account_manage"
+            android:title="Sign In / Register" />
+        <Preference
+            android:key="pref_account_logout"
+            android:title="Sign Out" />
+    </PreferenceScreen>
+
+    <PreferenceScreen android:key="cat_reset" android:icon="@drawable/ic_clean_readme" android:title="Info &amp; Reset">
         <Preference
             android:key="pref_open_about"
             android:title="About InDEX Apps" />

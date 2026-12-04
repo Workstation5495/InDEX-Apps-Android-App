@@ -44,7 +44,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:textSize="11sp"
-            android:textColor="#FF4444"
+            android:textColor="#CC4444"
             android:visibility="gone" />
     </LinearLayout>
 

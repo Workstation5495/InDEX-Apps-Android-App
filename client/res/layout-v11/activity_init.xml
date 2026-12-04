@@ -19,7 +19,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:textSize="11sp"
-            android:text="v26.0.0" />
+            android:text="v26.0.1" />
 
         <TextView
             android:id="@+id/init_step_title"
@@ -71,6 +71,7 @@
                     android:paddingBottom="16dp">
 
                     <ImageView
+                        android:id="@+id/init_icon"
                         android:layout_width="56dp"
                         android:layout_height="56dp"
                         android:src="@drawable/ic_launcher" />
@@ -257,7 +258,7 @@
 
         <Button
             android:id="@+id/init_back_btn"
-            style="?android:attr/buttonBarButtonStyle"
+            android:background="?android:attr/selectableItemBackground"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1" />
@@ -269,7 +270,7 @@
 
         <Button
             android:id="@+id/init_next_btn"
-            style="?android:attr/buttonBarButtonStyle"
+            android:background="?android:attr/selectableItemBackground"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1" />
