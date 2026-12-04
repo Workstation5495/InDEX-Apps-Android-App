@@ -45,14 +45,21 @@ public class AppDetailActivity extends Activity {
             return;
         }
 
-        setContentView(R.layout.activity_detail);
-        if (ThemeHelper.isOriginal(this)) {
-            getWindow().getDecorView().setBackgroundColor(ThemeHelper.origBgColor(this));
-        }
         if (Build.VERSION.SDK_INT >= 11) {
+            setContentView(R.layout.activity_detail);
             HoloBar.enableHomeUp(this, app.name);
         } else {
-            setTitle(app.name);
+            android.widget.LinearLayout wrap = new android.widget.LinearLayout(this);
+            wrap.setOrientation(android.widget.LinearLayout.VERTICAL);
+            LegacyBar.attachLegacySubBar(this, wrap, app.name);
+            android.view.View content = android.view.LayoutInflater.from(this)
+                    .inflate(R.layout.activity_detail, wrap, false);
+            wrap.addView(content, new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+            setContentView(wrap);
+        }
+        if (ThemeHelper.isOriginal(this)) {
+            getWindow().getDecorView().setBackgroundColor(ThemeHelper.origBgColor(this));
         }
 
         panel = new DetailPanel(this, getWindow().getDecorView(), false);

@@ -27,15 +27,21 @@ public class AboutActivity extends Activity {
         ThemeHelper.applyActivityTheme(this, true);
         ThemeHelper.applyOrientation(this);
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_about);
-        if (ThemeHelper.isOriginal(this)) {
-            getWindow().getDecorView().setBackgroundColor(ThemeHelper.origBgColor(this));
-        }
-
         if (Build.VERSION.SDK_INT >= 11) {
+            setContentView(R.layout.activity_about);
             HoloBar.enableHomeUp(this, Strings.aboutTitle(this));
         } else {
-            setTitle(Strings.aboutTitle(this));
+            android.widget.LinearLayout wrap = new android.widget.LinearLayout(this);
+            wrap.setOrientation(android.widget.LinearLayout.VERTICAL);
+            LegacyBar.attachLegacySubBar(this, wrap, Strings.aboutTitle(this));
+            android.view.View content = android.view.LayoutInflater.from(this)
+                    .inflate(R.layout.activity_about, wrap, false);
+            wrap.addView(content, new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+            setContentView(wrap);
+        }
+        if (ThemeHelper.isOriginal(this)) {
+            getWindow().getDecorView().setBackgroundColor(ThemeHelper.origBgColor(this));
         }
 
         ImageView aboutIcon = (ImageView) findViewById(R.id.about_icon);

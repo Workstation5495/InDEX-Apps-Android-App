@@ -53,7 +53,9 @@ public final class ThemeHelper {
             boolean light = Prefs.DESIGN_ORIG_LIGHT.equals(mode);
             boolean customLegacyBar = (act instanceof MainActivity
                     || act instanceof DevActivity
-                    || act instanceof SortCategoriesActivity);
+                    || act instanceof SortCategoriesActivity
+                    || act instanceof AppDetailActivity
+                    || act instanceof AboutActivity);
             if (withActionBar && !customLegacyBar) {
                 act.setTheme(light ? android.R.style.Theme_Light : android.R.style.Theme_Black);
             } else {

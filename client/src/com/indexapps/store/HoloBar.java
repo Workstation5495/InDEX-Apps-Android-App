@@ -44,17 +44,7 @@ public final class HoloBar {
         } catch (Throwable ignored) {}
     }
 
-    public interface MenuCallback {
-        void onSearchQuery(String query);
-        void onCategories();
-        void onMyApps();
-        void onSort();
-        void onSettings();
-        void onAbout();
-        void onRefresh();
-        void onAccount();
-        void onDev();
-    }
+    public interface MenuCallback extends LegacyBar.MenuCallback {}
 
     private static boolean applyOriginalBarBg(Activity act, ActionBar ab) {
         boolean lightBar = ThemeHelper.isOriginalLight(act) && Build.VERSION.SDK_INT < 14;

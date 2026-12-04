@@ -28,6 +28,18 @@ import java.io.InputStream;
 public final class LegacyBar {
     private LegacyBar() {}
 
+    public interface MenuCallback {
+        void onSearchQuery(String query);
+        void onCategories();
+        void onMyApps();
+        void onSort();
+        void onSettings();
+        void onAbout();
+        void onRefresh();
+        void onAccount();
+        void onDev();
+    }
+
     public static Drawable loadAssetIcon(Activity act, String assetName, int fallbackRes) {
         InputStream is = null;
         try {
@@ -75,7 +87,7 @@ public final class LegacyBar {
 
     @SuppressWarnings("deprecation")
     public static void attachLegacyMainBar(final Activity act, LinearLayout root,
-                                           final HoloBar.MenuCallback cb, final Runnable onSearchClick) {
+                                           final MenuCallback cb, final Runnable onSearchClick) {
         if (act == null || root == null) return;
         boolean smallW = ThemeHelper.isSmallWidth(act);
         boolean lightBar = ThemeHelper.isOriginalLight(act);
@@ -184,6 +196,10 @@ public final class LegacyBar {
         root.addView(bar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ThemeHelper.dp(act, smallW ? 42 : 46)));
+        View div = new View(act);
+        div.setBackgroundColor(ThemeHelper.accentColor(act));
+        root.addView(div, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ThemeHelper.dp(act, 2)));
     }
 
     public static void attachLegacySubBar(final Activity act, LinearLayout root, String title) {
@@ -231,5 +247,9 @@ public final class LegacyBar {
 
         root.addView(bar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ThemeHelper.dp(act, 44)));
+        View div = new View(act);
+        div.setBackgroundColor(ThemeHelper.accentColor(act));
+        root.addView(div, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ThemeHelper.dp(act, 2)));
     }
 }
