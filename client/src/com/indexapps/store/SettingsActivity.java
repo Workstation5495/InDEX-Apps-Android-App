@@ -5,8 +5,14 @@ import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -19,10 +25,18 @@ import android.preference.Preference;
 import android.preference.PreferenceActivity;
 import android.preference.PreferenceCategory;
 import android.preference.PreferenceScreen;
+import android.provider.MediaStore;
 import android.text.InputType;
+import android.view.Gravity;
 import android.view.MenuItem;
+import android.view.View;
+import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
 import android.widget.Toast;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -35,7 +49,7 @@ import java.net.URLEncoder;
 import org.json.JSONObject;
 
 /**
- * Native Android PreferenceActivity for InDEX Apps v26.0.0 (7 categories, 44 real settings).
+ * Native Android PreferenceActivity for InDEX Apps v26.0.1.
  */
 @SuppressWarnings("deprecation")
 public class SettingsActivity extends PreferenceActivity {
@@ -57,6 +71,7 @@ public class SettingsActivity extends PreferenceActivity {
             getWindow().getDecorView().setBackgroundColor(ThemeHelper.origBgColor(this));
             getListView().setCacheColorHint(0);
         }
+        ThemeHelper.applyListAnimation(getListView());
         if (Build.VERSION.SDK_INT >= 11) {
             HoloBar.enableHomeUp(this, Strings.settingsTitle(this));
         } else {
@@ -79,6 +94,7 @@ public class SettingsActivity extends PreferenceActivity {
                         for (int i = 0; i < root.getPreferenceCount(); i++) {
                             if (root.getPreference(i) == target) {
                                 root.onItemClick(getListView(), null, i, 0);
+                                styleSubScreen((PreferenceScreen) target);
                                 break;
                             }
                         }
@@ -92,23 +108,28 @@ public class SettingsActivity extends PreferenceActivity {
     public boolean onPreferenceTreeClick(PreferenceScreen preferenceScreen, Preference preference) {
         boolean handled = super.onPreferenceTreeClick(preferenceScreen, preference);
         if (preference instanceof PreferenceScreen) {
-            activeSubScreen = (PreferenceScreen) preference;
-            activeSubKey = preference.getKey();
-            Dialog dlg = activeSubScreen.getDialog();
-            if (dlg != null) {
-                if (ThemeHelper.isOriginal(this)) {
-                    dlg.getWindow().getDecorView().setBackgroundColor(ThemeHelper.origBgColor(this));
-                    android.view.View lv = dlg.findViewById(android.R.id.list);
-                    if (lv instanceof android.widget.ListView) {
-                        ((android.widget.ListView) lv).setCacheColorHint(0);
-                    }
-                }
-                if (Build.VERSION.SDK_INT >= 11) {
-                    HoloBar.styleDialogActionBar(this, dlg, preference.getTitle());
-                }
-            }
+            styleSubScreen((PreferenceScreen) preference);
         }
         return handled;
+    }
+
+    private void styleSubScreen(PreferenceScreen ps) {
+        activeSubScreen = ps;
+        activeSubKey = ps.getKey();
+        Dialog dlg = activeSubScreen.getDialog();
+        if (dlg != null) {
+            if (ThemeHelper.isOriginal(this)) {
+                dlg.getWindow().getDecorView().setBackgroundColor(ThemeHelper.origBgColor(this));
+                android.view.View lv = dlg.findViewById(android.R.id.list);
+                if (lv instanceof android.widget.ListView) {
+                    ((android.widget.ListView) lv).setCacheColorHint(0);
+                    ThemeHelper.applyListAnimation((android.widget.ListView) lv);
+                }
+            }
+            if (Build.VERSION.SDK_INT >= 11) {
+                HoloBar.styleDialogActionBar(this, dlg, ps.getTitle());
+            }
+        }
     }
 
     @Override
@@ -135,38 +156,18 @@ public class SettingsActivity extends PreferenceActivity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
-        Uri uri = data.getData();
+        final Uri uri = data.getData();
         if (requestCode == REQ_PICK_BANNER) {
-            if (savePickedImage(uri, Prefs.getCustomBannerFile(this), 800)) {
-                Dialogs.showInfo(this,
-                        Strings.t(this, "Баннер обновлён", "Banner Updated"),
-                        Strings.t(this, "Новый баннер сохранён и появится на главном экране.", "Your custom banner has been saved."));
-            } else {
-                Dialogs.showError(this,
-                        Strings.t(this, "Ошибка баннера", "Banner Error"),
-                        Strings.t(this, "Не удалось прочитать выбранное изображение.", "Could not read the selected image."));
-            }
+            savePickedImageAsync(uri, Prefs.getCustomBannerFile(this), 800, false,
+                    Strings.t(this, "Баннер обновлён", "Banner Updated"),
+                    Strings.t(this, "Новый баннер сохранён и появится на главном экране.", "Your custom banner has been saved."),
+                    null);
         } else if (requestCode == REQ_PICK_ICON) {
-            if (savePickedImage(uri, Prefs.getCustomIconFile(this), 192)) {
-                Dialogs.showInfo(this,
-                        Strings.t(this, "Иконка обновлена", "Icon Updated"),
-                        Strings.t(this, "Новая иконка сохранена для шапки магазина.", "Your custom header icon has been saved."));
-            } else {
-                Dialogs.showError(this,
-                        Strings.t(this, "Ошибка иконки", "Icon Error"),
-                        Strings.t(this, "Не удалось прочитать выбранную иконку.", "Could not read the selected icon."));
-            }
+            savePickedImageAsync(uri, Prefs.getCustomIconFile(this), 192, false,
+                    Strings.t(this, "Иконка обновлена", "Icon Updated"),
+                    Strings.t(this, "Новая иконка сохранена для шапки магазина.", "Your custom header icon has been saved."),
+                    null);
         }
-    }
-
-    private String themeDisplayName(String mode) {
-        if (Prefs.DESIGN_ORIG_DARK.equals(mode)) return "InDEX Dark";
-        if (Prefs.DESIGN_ORIG_LIGHT.equals(mode)) return "InDEX Light";
-        if (Prefs.DESIGN_HOLO_DARK.equals(mode)) return "Holo Dark";
-        if (Prefs.DESIGN_HOLO_LIGHT.equals(mode)) return "Holo Light";
-        if (Prefs.DESIGN_CLASSIC_DARK.equals(mode)) return "Classic Dark";
-        if (Prefs.DESIGN_CLASSIC_LIGHT.equals(mode)) return "Classic Light";
-        return mode != null ? mode : "InDEX Dark";
     }
 
     private void bindList(String key, CharSequence[] entries, CharSequence[] values, String currentVal,
@@ -257,7 +258,7 @@ public class SettingsActivity extends PreferenceActivity {
                 new Preference.OnPreferenceChangeListener() {
                     @Override
                     public boolean onPreferenceChange(Preference p, Object newVal) {
-                        ThemeHelper.applyOrientation(SettingsActivity.this);
+                        ThemeHelper.applyOrientation(SettingsActivity.this, String.valueOf(newVal));
                         return true;
                     }
                 });
@@ -320,6 +321,29 @@ public class SettingsActivity extends PreferenceActivity {
             }
         });
 
+        Preference nyPref = findPreference("new_year_icon");
+        if (nyPref != null) {
+            nyPref.setOnPreferenceChangeListener(new Preference.OnPreferenceChangeListener() {
+                @Override
+                public boolean onPreferenceChange(Preference p, Object newVal) {
+                    boolean enabled = Boolean.TRUE.equals(newVal);
+                    Prefs.applyLauncherIconAlias(SettingsActivity.this, enabled);
+                    if (Build.VERSION.SDK_INT >= 14 && getActionBar() != null) {
+                        File cf = Prefs.getCustomIconFile(SettingsActivity.this);
+                        if (cf == null || !cf.exists()) {
+                            getActionBar().setIcon(enabled ? R.drawable.ic_launcher_newyear : R.drawable.ic_launcher);
+                        }
+                    }
+                    Toast.makeText(SettingsActivity.this,
+                            enabled
+                                    ? Strings.t(SettingsActivity.this, "Новогодняя иконка включена", "New Year icon enabled")
+                                    : Strings.t(SettingsActivity.this, "Обычная иконка восстановлена", "Default icon restored"),
+                            Toast.LENGTH_SHORT).show();
+                    return true;
+                }
+            });
+        }
+
         findPreference("pref_pick_icon").setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
             @Override
             public boolean onPreferenceClick(Preference p) {
@@ -368,6 +392,7 @@ public class SettingsActivity extends PreferenceActivity {
                 }
                 Prefs.setServerUrl(SettingsActivity.this, raw);
                 CatalogCache.clear(SettingsActivity.this);
+                ApiClient.clearPackageIdCache();
                 String saved = Prefs.getServerUrl(SettingsActivity.this);
                 serverPref.setText(saved);
                 serverPref.setSummary(saved);
@@ -397,8 +422,14 @@ public class SettingsActivity extends PreferenceActivity {
                 String.valueOf(Prefs.getNetworkTimeoutMs(this)),
                 null);
 
+        bindList("network_retries",
+                new CharSequence[]{"1", "2", "3", "4", "5"},
+                new CharSequence[]{"1", "2", "3", "4", "5"},
+                String.valueOf(Prefs.getNetworkRetries(this)),
+                null);
+
         bindList("user_agent_mode",
-                new CharSequence[]{"InDEX-Apps/26.0.0", "Android-Finsky/3.4.7", "Dalvik/1.6.0 (Android)"},
+                new CharSequence[]{"InDEX-Apps/26.0.1", "Android-Finsky/3.4.7", "Dalvik/1.6.0 (Android)"},
                 new CharSequence[]{"index", "finsky", "dalvik"},
                 Prefs.getUserAgentMode(this),
                 null);
@@ -441,31 +472,57 @@ public class SettingsActivity extends PreferenceActivity {
         findPreference("pref_clear_cache").setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
             @Override
             public boolean onPreferenceClick(Preference p) {
-                long bytes = ImageLoader.get(SettingsActivity.this).getCacheSizeBytes();
-                ImageLoader.get(SettingsActivity.this).clearCache();
-                CatalogCache.clear(SettingsActivity.this);
-                File[] apks = DownloadService.getApkDir().listFiles();
-                if (apks != null) {
-                    for (File f : apks) {
-                        bytes += f.length();
-                        f.delete();
-                    }
-                }
                 Toast.makeText(SettingsActivity.this,
-                        Strings.t(SettingsActivity.this, "Очищено: ", "Freed: ") + (bytes / 1024) + " KB",
+                        Strings.t(SettingsActivity.this, "Очистка кэша...", "Clearing cache..."),
                         Toast.LENGTH_SHORT).show();
+                final Handler h = new Handler(Looper.getMainLooper());
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        long bytes = ImageLoader.get(SettingsActivity.this).getCacheSizeBytes();
+                        ImageLoader.get(SettingsActivity.this).clearCache();
+                        CatalogCache.clear(SettingsActivity.this);
+                        ApiClient.clearPackageIdCache();
+                        File[] apks = DownloadService.getApkDir().listFiles();
+                        if (apks != null) {
+                            for (File f : apks) {
+                                bytes += f.length();
+                                f.delete();
+                            }
+                        }
+                        final long freedKb = bytes / 1024;
+                        h.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (isFinishing()) return;
+                                Toast.makeText(SettingsActivity.this,
+                                        Strings.t(SettingsActivity.this, "Очищено: ", "Freed: ") + freedKb + " KB",
+                                        Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                    }
+                }).start();
                 return true;
             }
         });
 
         // 6. Notifications & Background
-        CheckBoxPreference bgSyncPref = (CheckBoxPreference) findPreference("bg_sync_enabled");
+        final CheckBoxPreference bgSyncPref = (CheckBoxPreference) findPreference("bg_sync_enabled");
+        final ListPreference bgHoursPref = (ListPreference) findPreference("bg_sync_hours_str");
         bgSyncPref.setOnPreferenceChangeListener(new Preference.OnPreferenceChangeListener() {
             @Override
             public boolean onPreferenceChange(Preference p, Object newVal) {
                 boolean enabled = Boolean.TRUE.equals(newVal);
                 Prefs.setBgSyncEnabled(SettingsActivity.this, enabled);
-                SyncReceiver.schedule(SettingsActivity.this);
+                if (enabled && Prefs.getBgSyncIntervalHours(SettingsActivity.this) <= 0) {
+                    Prefs.setBgSyncIntervalHours(SettingsActivity.this, 4);
+                }
+                if (bgHoursPref != null) {
+                    String val = enabled ? String.valueOf(Prefs.getBgSyncIntervalHours(SettingsActivity.this)) : "0";
+                    bgHoursPref.setValue(val);
+                    bgHoursPref.setSummary(bgHoursPref.getEntry());
+                }
+                SyncReceiver.schedule(SettingsActivity.this, true);
                 if (!enabled) {
                     android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
                     if (nm != null) nm.cancel(SyncService.NOTIF_RECOMMENDATION_ID);
@@ -474,8 +531,10 @@ public class SettingsActivity extends PreferenceActivity {
             }
         });
 
+        String curHours = Prefs.isBgSyncEnabled(this) ? String.valueOf(Prefs.getBgSyncIntervalHours(this)) : "0";
         bindList("bg_sync_hours_str",
                 new CharSequence[]{
+                        Strings.t(this, "Выключено", "Disabled"),
                         Strings.t(this, "1 час", "1h"),
                         Strings.t(this, "2 часа", "2h"),
                         Strings.t(this, "4 часа", "4h"),
@@ -483,14 +542,24 @@ public class SettingsActivity extends PreferenceActivity {
                         Strings.t(this, "12 часов", "12h"),
                         Strings.t(this, "24 часа", "24h")
                 },
-                new CharSequence[]{"1", "2", "4", "8", "12", "24"},
-                String.valueOf(Prefs.getBgSyncIntervalHours(this)),
+                new CharSequence[]{"0", "1", "2", "4", "8", "12", "24"},
+                curHours,
                 new Preference.OnPreferenceChangeListener() {
                     @Override
                     public boolean onPreferenceChange(Preference p, Object newVal) {
-                        int h = Integer.parseInt(String.valueOf(newVal));
-                        Prefs.setBgSyncIntervalHours(SettingsActivity.this, h);
-                        SyncReceiver.schedule(SettingsActivity.this);
+                        int h = 4;
+                        try { h = Integer.parseInt(String.valueOf(newVal)); } catch (Exception ignored) {}
+                        if (h <= 0) {
+                            Prefs.setBgSyncEnabled(SettingsActivity.this, false);
+                            bgSyncPref.setChecked(false);
+                            android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+                            if (nm != null) nm.cancel(SyncService.NOTIF_RECOMMENDATION_ID);
+                        } else {
+                            Prefs.setBgSyncEnabled(SettingsActivity.this, true);
+                            Prefs.setBgSyncIntervalHours(SettingsActivity.this, h);
+                            bgSyncPref.setChecked(true);
+                        }
+                        SyncReceiver.schedule(SettingsActivity.this, true);
                         return true;
                     }
                 });
@@ -506,7 +575,42 @@ public class SettingsActivity extends PreferenceActivity {
             }
         });
 
-        // 7. Info & Reset
+        // 7. Account
+        Preference accManage = findPreference("pref_account_manage");
+        if (accManage != null) {
+            accManage.setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
+                @Override
+                public boolean onPreferenceClick(Preference p) {
+                    AccountHelper.showAccountDialog(SettingsActivity.this, new Runnable() {
+                        @Override
+                        public void run() {
+                            updateAccountUi();
+                        }
+                    });
+                    return true;
+                }
+            });
+        }
+        Preference accLogout = findPreference("pref_account_logout");
+        if (accLogout != null) {
+            accLogout.setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
+                @Override
+                public boolean onPreferenceClick(Preference p) {
+                    ApiClient.logoutAccountRemote(SettingsActivity.this,
+                            Prefs.getServerUrl(SettingsActivity.this),
+                            Prefs.getAccountToken(SettingsActivity.this));
+                    Prefs.logoutAccount(SettingsActivity.this);
+                    updateAccountUi();
+                    Toast.makeText(SettingsActivity.this,
+                            Strings.t(SettingsActivity.this, "Вы вышли из аккаунта", "Signed out"),
+                            Toast.LENGTH_SHORT).show();
+                    return true;
+                }
+            });
+        }
+        updateAccountUi();
+
+        // 8. Info & Reset
         findPreference("pref_open_about").setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
             @Override
             public boolean onPreferenceClick(Preference p) {
@@ -539,6 +643,13 @@ public class SettingsActivity extends PreferenceActivity {
         pBan.setTitle(Strings.t(this, "Шапка, иконка и баннер", "Header, Icon & Banner"));
         pBan.setSummary(Strings.t(this, "Название, иконка магазина, опциональный баннер", "Store title, custom icon, optional banner"));
         findPreference("custom_title").setTitle(Strings.t(this, "Название магазина", "Store Title"));
+        Preference nyPref = findPreference("new_year_icon");
+        if (nyPref != null) {
+            nyPref.setTitle(Strings.t(this, "Новогодняя иконка", "New Year Icon"));
+            nyPref.setSummary(Strings.t(this,
+                    "Праздничная иконка в шапке и меню приложений",
+                    "Festive icon in header and app launcher"));
+        }
         findPreference("pref_pick_icon").setTitle(Strings.t(this, "Выбрать свою иконку", "Choose Custom Icon"));
         findPreference("pref_reset_icon").setTitle(Strings.t(this, "Сбросить иконку", "Reset Icon"));
         findPreference("show_banner").setTitle(Strings.t(this, "Баннер на главном экране", "Show Banner"));
@@ -563,6 +674,10 @@ public class SettingsActivity extends PreferenceActivity {
         findPreference("server_url").setTitle(Strings.t(this, "Адрес каталога", "Catalog Server"));
         findPreference("pref_test_server").setTitle(Strings.t(this, "Проверить соединение", "Test Connection"));
         findPreference("network_timeout").setTitle(Strings.t(this, "Ожидание ответа", "Connection Timeout"));
+        Preference retryPref = findPreference("network_retries");
+        if (retryPref != null) {
+            retryPref.setTitle(Strings.t(this, "Автоповтор запроса", "Auto-retry Attempts"));
+        }
         findPreference("user_agent_mode").setTitle(Strings.t(this, "Идентификация клиента", "Client Identity"));
         findPreference("verify_sha256").setTitle(Strings.t(this, "Проверка целостности APK", "Verify APK Integrity"));
         findPreference("pref_server_stats").setTitle(Strings.t(this, "Состояние устройства и кэша", "Device & Cache Info"));
@@ -586,9 +701,27 @@ public class SettingsActivity extends PreferenceActivity {
         findPreference("bg_sync_hours_str").setTitle(Strings.t(this, "Интервал проверки", "Check Interval"));
         findPreference("pref_sync_now").setTitle(Strings.t(this, "Проверить обновления сейчас", "Check Now"));
 
+        Preference pAcc = findPreference("cat_account");
+        if (pAcc != null) {
+            pAcc.setTitle(Strings.t(this, "Аккаунт", "Account"));
+            pAcc.setSummary(Prefs.isLoggedIn(this)
+                    ? Strings.t(this, "Вход выполнен: ", "Signed in as: ") + Prefs.getAccountName(this)
+                    : Strings.t(this, "Вход в аккаунт, профиль и веб-панель", "Sign in, profile and web console"));
+            if (Build.VERSION.SDK_INT >= 11 && ThemeHelper.isLightTheme(this)) {
+                pAcc.setIcon(R.drawable.ic_clean_account_dark);
+            }
+        }
+        Preference pAccManage = findPreference("pref_account_manage");
+        if (pAccManage != null) pAccManage.setTitle(Strings.t(this, "Аккаунт OldMarket", "OldMarket Account"));
+        Preference pAccOut = findPreference("pref_account_logout");
+        if (pAccOut != null) pAccOut.setTitle(Strings.t(this, "Выйти из аккаунта", "Sign Out"));
+
         Preference pReset = findPreference("cat_reset");
         pReset.setTitle(Strings.aboutTitle(this));
         pReset.setSummary(Strings.t(this, "Версия, ссылки и сброс", "Version, links & reset"));
+        if (Build.VERSION.SDK_INT >= 11 && ThemeHelper.isLightTheme(this)) {
+            pReset.setIcon(R.drawable.ic_clean_readme_dark);
+        }
         findPreference("pref_open_about").setTitle(Strings.aboutTitle(this));
         findPreference("pref_factory_reset").setTitle(Strings.t(this, "Сбросить всё", "Reset All"));
     }
@@ -637,34 +770,103 @@ public class SettingsActivity extends PreferenceActivity {
         }
     }
 
-    private boolean savePickedImage(Uri uri, File target, int maxWidth) {
-        InputStream is = null;
-        FileOutputStream fos = null;
-        Bitmap raw = null;
-        Bitmap out = null;
-        try {
-            is = getContentResolver().openInputStream(uri);
-            raw = BitmapFactory.decodeStream(is);
-            if (raw == null) return false;
-            out = raw;
-            if (raw.getWidth() > maxWidth) {
-                int h = Math.round(raw.getHeight() * ((float) maxWidth / raw.getWidth()));
-                out = Bitmap.createScaledBitmap(raw, maxWidth, h, true);
+    private void savePickedImageAsync(final Uri uri, final File target, final int maxWidth,
+                                      final boolean squareCrop, final String okTitle,
+                                      final String okMsg, final Runnable onDone) {
+        final Handler h = new Handler(Looper.getMainLooper());
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                InputStream is = null;
+                FileOutputStream fos = null;
+                Bitmap raw = null;
+                Bitmap cropped = null;
+                Bitmap out = null;
+                boolean ok = false;
+                String err = null;
+                try {
+                    is = getContentResolver().openInputStream(uri);
+                    BitmapFactory.Options bounds = new BitmapFactory.Options();
+                    bounds.inJustDecodeBounds = true;
+                    BitmapFactory.decodeStream(is, null, bounds);
+                    if (is != null) { is.close(); is = null; }
+
+                    int sample = 1;
+                    while (bounds.outWidth / sample > maxWidth * 2 || bounds.outHeight / sample > maxWidth * 2) {
+                        sample *= 2;
+                    }
+                    BitmapFactory.Options opts = new BitmapFactory.Options();
+                    opts.inSampleSize = sample;
+                    is = getContentResolver().openInputStream(uri);
+                    raw = BitmapFactory.decodeStream(is, null, opts);
+                    if (raw != null) {
+                        Bitmap src = raw;
+                        if (squareCrop) {
+                            int s = Math.min(raw.getWidth(), raw.getHeight());
+                            int x = (raw.getWidth() - s) / 2;
+                            int y = (raw.getHeight() - s) / 2;
+                            cropped = Bitmap.createBitmap(raw, x, y, s, s);
+                            src = cropped;
+                        }
+                        out = src;
+                        if (src.getWidth() > maxWidth) {
+                            int hh = squareCrop ? maxWidth : Math.round(src.getHeight() * ((float) maxWidth / src.getWidth()));
+                            out = Bitmap.createScaledBitmap(src, maxWidth, hh, true);
+                        }
+                        fos = new FileOutputStream(target);
+                        out.compress(Bitmap.CompressFormat.PNG, 95, fos);
+                        fos.flush();
+                        ok = true;
+                    }
+                } catch (Throwable e) {
+                    err = FdfeClient.describeError(SettingsActivity.this, e);
+                } finally {
+                    if (fos != null) try { fos.close(); } catch (Exception ignored) {}
+                    if (is != null) try { is.close(); } catch (Exception ignored) {}
+                    if (out != null && out != cropped && out != raw) out.recycle();
+                    if (cropped != null && cropped != raw) cropped.recycle();
+                    if (raw != null) raw.recycle();
+                }
+                final boolean fOk = ok;
+                final String fErr = err;
+                h.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing()) return;
+                        if (fOk) {
+                            if (okTitle != null && okMsg != null) {
+                                Dialogs.showInfo(SettingsActivity.this, okTitle, okMsg);
+                            }
+                            if (onDone != null) onDone.run();
+                        } else {
+                            Dialogs.showError(SettingsActivity.this,
+                                    Strings.t(SettingsActivity.this, "Ошибка изображения", "Image Error"),
+                                    fErr != null ? fErr : Strings.t(SettingsActivity.this,
+                                            "Не удалось прочитать выбранное изображение.",
+                                            "Could not read the selected image."));
+                        }
+                    }
+                });
             }
-            fos = new FileOutputStream(target);
-            out.compress(Bitmap.CompressFormat.PNG, 95, fos);
-            fos.flush();
-            return true;
-        } catch (Exception e) {
-            Dialogs.showError(this,
-                    Strings.t(this, "Ошибка сохранения изображения", "Image Save Error"),
-                    FdfeClient.describeError(this, e));
-            return false;
-        } finally {
-            if (fos != null) try { fos.close(); } catch (Exception ignored) {}
-            if (is != null) try { is.close(); } catch (Exception ignored) {}
-            if (out != null && out != raw) out.recycle();
-            if (raw != null) raw.recycle();
+        }).start();
+    }
+
+    private void updateAccountUi() {
+        Preference pAcc = findPreference("cat_account");
+        Preference pManage = findPreference("pref_account_manage");
+        Preference pLogout = findPreference("pref_account_logout");
+        boolean logged = Prefs.isLoggedIn(this);
+        if (pAcc != null) {
+            pAcc.setSummary(logged
+                    ? Strings.t(this, "Вход выполнен: ", "Signed in as: ") + Prefs.getAccountName(this)
+                    : Strings.t(this, "Вход в аккаунт и аватарка", "Sign in and avatar"));
+        }
+        if (pManage != null) {
+            pManage.setSummary(logged ? Prefs.getAccountName(this)
+                    : Strings.t(this, "Нажмите для входа в аккаунт", "Tap to sign in"));
+        }
+        if (pLogout != null) {
+            pLogout.setEnabled(logged);
         }
     }
 
@@ -714,7 +916,7 @@ public class SettingsActivity extends PreferenceActivity {
                         Prefs.resetAll(SettingsActivity.this);
                         ImageLoader.get(SettingsActivity.this).clearCache();
                         CatalogCache.clear(SettingsActivity.this);
-                        SyncReceiver.schedule(SettingsActivity.this);
+                        SyncReceiver.schedule(SettingsActivity.this, true);
                         Intent i = new Intent(SettingsActivity.this, InitActivity.class);
                         if (Build.VERSION.SDK_INT >= 11) {
                             i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);

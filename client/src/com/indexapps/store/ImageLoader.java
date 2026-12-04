@@ -27,10 +27,11 @@ public final class ImageLoader {
 
     private final Map<String, Bitmap> memCache;
     private final Map<ImageView, String> activeTargets = Collections.synchronizedMap(new WeakHashMap<ImageView, String>());
-    private final ExecutorService executor = Executors.newFixedThreadPool(3);
+    private final ExecutorService executor = Executors.newFixedThreadPool(4);
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final File cacheDir;
     private final Context appCtx;
+    private final Object diskLock = new Object();
 
     private ImageLoader(Context ctx) {
         this.appCtx = ctx.getApplicationContext();
@@ -52,6 +53,12 @@ public final class ImageLoader {
                 }
                 trim();
                 return prev;
+            }
+
+            @Override
+            public void clear() {
+                currentBytes = 0;
+                super.clear();
             }
 
             private void trim() {
@@ -130,12 +137,16 @@ public final class ImageLoader {
         boolean useDisk = Prefs.isEnableImageCache(appCtx);
         File diskFile = new File(cacheDir, md5(urlStr) + ".img");
         if (useDisk && diskFile.exists() && diskFile.length() > 0) {
-            Bitmap b = decodeSafe(diskFile);
-            if (b != null) return b;
+            synchronized (diskLock) {
+                if (diskFile.exists() && diskFile.length() > 0) {
+                    Bitmap b = decodeSafe(diskFile);
+                    if (b != null) return b;
+                }
+            }
         }
 
         HttpURLConnection conn = null;
-        File tmpFile = new File(cacheDir, md5(urlStr) + ".tmp");
+        File tmpFile = new File(cacheDir, md5(urlStr) + "_" + Thread.currentThread().getId() + ".tmp");
         InputStream is = null;
         FileOutputStream fos = null;
         try {
@@ -163,7 +174,7 @@ public final class ImageLoader {
             if (conn != null && code >= 200 && code < 300) {
                 is = conn.getInputStream();
                 fos = new FileOutputStream(tmpFile);
-                byte[] buf = new byte[8192];
+                byte[] buf = new byte[16384];
                 int n;
                 while ((n = is.read(buf)) != -1) {
                     fos.write(buf, 0, n);
@@ -175,25 +186,27 @@ public final class ImageLoader {
                 is = null;
 
                 if (useDisk) {
-                    if (diskFile.exists()) diskFile.delete();
-                    if (!tmpFile.renameTo(diskFile)) {
-                        Bitmap b = decodeSafe(tmpFile);
-                        tmpFile.delete();
-                        return b;
+                    synchronized (diskLock) {
+                        if (diskFile.exists()) diskFile.delete();
+                        if (!tmpFile.renameTo(diskFile)) {
+                            Bitmap b = decodeSafe(tmpFile);
+                            tmpFile.delete();
+                            return b;
+                        }
+                        return decodeSafe(diskFile);
                     }
-                    return decodeSafe(diskFile);
                 } else {
                     Bitmap b = decodeSafe(tmpFile);
                     tmpFile.delete();
                     return b;
                 }
             }
-        } catch (Exception ignored) {
-            tmpFile.delete();
+        } catch (Throwable ignored) {
         } finally {
             if (fos != null) try { fos.close(); } catch (Exception ignored2) {}
             if (is != null) try { is.close(); } catch (Exception ignored2) {}
             if (conn != null) conn.disconnect();
+            if (tmpFile.exists()) tmpFile.delete();
         }
         return null;
     }

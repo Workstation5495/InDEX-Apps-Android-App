@@ -76,16 +76,23 @@ public class AppDetailActivity extends Activity {
     }
 
     @Override
+    protected void onDestroy() {
+        if (panel != null) panel.cleanup();
+        super.onDestroy();
+    }
+
+    @Override
     public boolean onCreateOptionsMenu(Menu menu) {
+        if (Build.VERSION.SDK_INT < 11) {
+            menu.clear();
+            return false;
+        }
         MenuItem share = menu.add(0, 101, 0, Strings.t(this, "Поделиться", "Share"));
         share.setIcon(android.R.drawable.ic_menu_share);
-        if (Build.VERSION.SDK_INT >= 11) {
-            share.setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
-        }
+        share.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
         MenuItem flag = menu.add(0, 102, 1, Strings.t(this, "Пожаловаться", "Flag as inappropriate"));
-        if (Build.VERSION.SDK_INT >= 11) {
-            flag.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
-        }
+        flag.setIcon(android.R.drawable.ic_menu_info_details);
+        flag.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
         return true;
     }
 

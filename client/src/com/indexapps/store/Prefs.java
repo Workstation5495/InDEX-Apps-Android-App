@@ -1,21 +1,20 @@
 package com.indexapps.store;
 
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import java.io.File;
 
 /**
- * Persistent preferences for InDEX Apps v26.0.0.
+ * Persistent preferences for InDEX Apps v26.0.1.
  */
 public final class Prefs {
     private static final String NAME = "index_apps_prefs";
 
+    public static final String DEFAULT_SERVER_URL = "http://api.oldmarket.xyz/fdfe";
     public static final String DESIGN_ORIG_DARK = "orig_dark";
     public static final String DESIGN_ORIG_LIGHT = "orig_light";
-    public static final String DESIGN_CLASSIC_DARK = "classic_dark";
-    public static final String DESIGN_CLASSIC_LIGHT = "classic_light";
-    public static final String DESIGN_HOLO_DARK = "holo_dark";
-    public static final String DESIGN_HOLO_LIGHT = "holo_light";
 
     private Prefs() {}
 
@@ -42,7 +41,7 @@ public final class Prefs {
 
     public static String getDesignMode(Context ctx) {
         String val = sp(ctx).getString("design_mode", DESIGN_ORIG_DARK);
-        if (DESIGN_ORIG_LIGHT.equals(val) || DESIGN_HOLO_LIGHT.equals(val) || DESIGN_CLASSIC_LIGHT.equals(val)) {
+        if (DESIGN_ORIG_LIGHT.equals(val) || "holo_light".equals(val) || "classic_light".equals(val)) {
             return DESIGN_ORIG_LIGHT;
         }
         return DESIGN_ORIG_DARK;
@@ -88,22 +87,6 @@ public final class Prefs {
 
     public static boolean isShowBanner(Context ctx) {
         return sp(ctx).getBoolean("show_banner", true);
-    }
-
-    public static void setShowBanner(Context ctx, boolean show) {
-        sp(ctx).edit().putBoolean("show_banner", show).commit();
-    }
-
-    public static int getBannerHeightDp(Context ctx) {
-        try {
-            return Integer.parseInt(sp(ctx).getString("banner_height", "0"));
-        } catch (Exception e) {
-            return 0;
-        }
-    }
-
-    public static String getBannerScale(Context ctx) {
-        return sp(ctx).getString("banner_scale", "center_crop");
     }
 
     public static boolean isBannerBorder(Context ctx) {
@@ -152,16 +135,31 @@ public final class Prefs {
     }
 
     // Server & Network
-    public static String getServerUrl(Context ctx) {
-        return sp(ctx).getString("server_url", "http://api.oldmarket.xyz:5000/fdfe");
-    }
-
-    public static void setServerUrl(Context ctx, String url) {
+    public static String normalizeServerUrl(String url) {
         String clean = url == null ? "" : url.trim();
         while (clean.endsWith("/")) {
             clean = clean.substring(0, clean.length() - 1);
         }
-        sp(ctx).edit().putString("server_url", clean).commit();
+        if (clean.length() == 0) {
+            return DEFAULT_SERVER_URL;
+        }
+        if (!clean.startsWith("http://") && !clean.startsWith("https://")) {
+            clean = "http://" + clean;
+        }
+        return clean;
+    }
+
+    public static String getServerUrl(Context ctx) {
+        String raw = sp(ctx).getString("server_url", DEFAULT_SERVER_URL);
+        String norm = normalizeServerUrl(raw);
+        if (!norm.equals(raw)) {
+            sp(ctx).edit().putString("server_url", norm).commit();
+        }
+        return norm;
+    }
+
+    public static void setServerUrl(Context ctx, String url) {
+        sp(ctx).edit().putString("server_url", normalizeServerUrl(url)).commit();
     }
 
     public static int getNetworkTimeoutMs(Context ctx) {
@@ -169,6 +167,17 @@ public final class Prefs {
             return Integer.parseInt(sp(ctx).getString("network_timeout", "8000"));
         } catch (Exception e) {
             return 8000;
+        }
+    }
+
+    public static int getNetworkRetries(Context ctx) {
+        try {
+            int v = Integer.parseInt(sp(ctx).getString("network_retries", "2"));
+            if (v < 1) return 1;
+            if (v > 5) return 5;
+            return v;
+        } catch (Exception e) {
+            return 2;
         }
     }
 
@@ -222,6 +231,14 @@ public final class Prefs {
         sp(ctx).edit().putInt("bg_sync_hours", hours).commit();
     }
 
+    public static String getLastRecommendedApp(Context ctx) {
+        return sp(ctx).getString("last_rec_app", "");
+    }
+
+    public static void setLastRecommendedApp(Context ctx, String pkg) {
+        sp(ctx).edit().putString("last_rec_app", pkg == null ? "" : pkg).commit();
+    }
+
     public static boolean isWelcomeShown(Context ctx) {
         return sp(ctx).getBoolean("welcome_shown_v1", false);
     }
@@ -232,11 +249,96 @@ public final class Prefs {
 
 
 
+    // Account & Avatar
+    public static String getAccountName(Context ctx) {
+        return sp(ctx).getString("account_name", "");
+    }
+
+    public static void setAccountName(Context ctx, String name) {
+        sp(ctx).edit().putString("account_name", name == null ? "" : name.trim()).commit();
+    }
+
+    public static String getAccountEmail(Context ctx) {
+        return sp(ctx).getString("account_email", "");
+    }
+
+    public static void setAccountEmail(Context ctx, String email) {
+        sp(ctx).edit().putString("account_email", email == null ? "" : email.trim()).commit();
+    }
+
+    public static String getAccountToken(Context ctx) {
+        return sp(ctx).getString("account_token", "");
+    }
+
+    public static void setAccountToken(Context ctx, String token) {
+        sp(ctx).edit().putString("account_token", token == null ? "" : token.trim()).commit();
+    }
+
+    public static int getAccountUserId(Context ctx) {
+        return sp(ctx).getInt("account_user_id", 0);
+    }
+
+    public static void setAccountUserId(Context ctx, int uid) {
+        sp(ctx).edit().putInt("account_user_id", uid).commit();
+    }
+
+    public static boolean isLoggedIn(Context ctx) {
+        return getAccountToken(ctx).length() > 0 || getAccountName(ctx).length() > 0;
+    }
+
+    public static File getAvatarFile(Context ctx) {
+        return new File(ctx.getApplicationContext().getFilesDir(), "account_avatar.png");
+    }
+
+    public static void logoutAccount(Context ctx) {
+        sp(ctx).edit()
+                .remove("account_name")
+                .remove("account_email")
+                .remove("account_token")
+                .remove("account_user_id")
+                .commit();
+        File av = getAvatarFile(ctx);
+        if (av.exists()) av.delete();
+    }
+
+    public static boolean isNewYearIcon(Context ctx) {
+        return sp(ctx).getBoolean("new_year_icon", false);
+    }
+
+    public static int getLauncherIconRes(Context ctx) {
+        return isNewYearIcon(ctx)
+                ? com.indexapps.client.R.drawable.ic_launcher_newyear
+                : com.indexapps.client.R.drawable.ic_launcher;
+    }
+
+    public static void applyLauncherIconAlias(Context ctx, boolean newYear) {
+        try {
+            PackageManager pm = ctx.getApplicationContext().getPackageManager();
+            String pkg = ctx.getPackageName();
+            ComponentName defAlias = new ComponentName(pkg, "com.indexapps.store.MainLauncherDefault");
+            ComponentName nyAlias = new ComponentName(pkg, "com.indexapps.store.MainLauncherNewYear");
+            pm.setComponentEnabledSetting(
+                    defAlias,
+                    newYear ? PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                            : PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                    PackageManager.DONT_KILL_APP);
+            pm.setComponentEnabledSetting(
+                    nyAlias,
+                    newYear ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                            : PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP);
+        } catch (Exception ignored) {
+        }
+    }
+
     public static void resetAll(Context ctx) {
         sp(ctx).edit().clear().commit();
+        applyLauncherIconAlias(ctx, false);
         File cb = getCustomBannerFile(ctx);
         if (cb.exists()) cb.delete();
         File ci = getCustomIconFile(ctx);
         if (ci.exists()) ci.delete();
+        File av = getAvatarFile(ctx);
+        if (av.exists()) av.delete();
     }
 }

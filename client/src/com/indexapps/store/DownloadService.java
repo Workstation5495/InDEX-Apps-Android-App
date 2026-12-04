@@ -9,6 +9,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.net.ConnectivityManager;
+import android.net.NetworkInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -25,6 +27,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Background APK downloader with status-bar progress notifications (API 7 - 19).
@@ -43,12 +46,23 @@ public class DownloadService extends Service {
             Collections.synchronizedMap(new HashMap<String, Integer>());
     private static final java.util.Set<String> cancelledIds =
             Collections.synchronizedSet(new java.util.HashSet<String>());
+    private static final java.util.Set<String> inFlightIds =
+            Collections.synchronizedSet(new java.util.HashSet<String>());
 
     private ExecutorService executor;
     private NotificationManager nm;
+    private final AtomicInteger activeTasks = new AtomicInteger(0);
+    private final AtomicInteger latestStartId = new AtomicInteger(0);
+
+    private static String keyFor(AppItem app) {
+        if (app == null) return "";
+        return (app.id != null && app.id.length() > 0) ? app.id : (app.packageName != null ? app.packageName : "");
+    }
 
     public static void startDownload(Context ctx, AppItem app) {
-        cancelledIds.remove(app.id);
+        if (ctx == null || app == null) return;
+        String key = keyFor(app);
+        if (key.length() > 0) cancelledIds.remove(key);
         Intent i = new Intent(ctx, DownloadService.class);
         i.setAction(ACTION_DOWNLOAD);
         i.putExtra(EXTRA_APP, app);
@@ -91,6 +105,7 @@ public class DownloadService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        latestStartId.set(startId);
         if (intent != null && ACTION_CANCEL.equals(intent.getAction())) {
             String cid = intent.getStringExtra(EXTRA_APP_ID);
             if (cid != null) {
@@ -101,17 +116,38 @@ public class DownloadService extends Service {
                 }
                 broadcast(cid, 0, -2, null);
             }
+            if (activeTasks.get() <= 0) {
+                stopSelf(latestStartId.get());
+            }
         } else if (intent != null && ACTION_DOWNLOAD.equals(intent.getAction())) {
             final AppItem app = (AppItem) intent.getSerializableExtra(EXTRA_APP);
             if (app != null && ((app.apkUrl != null && app.apkUrl.length() > 0)
                     || (app.packageName != null && app.packageName.length() > 0))) {
+                final String key = keyFor(app);
+                app.id = key;
+                cancelledIds.remove(key);
+                if (!inFlightIds.add(key)) {
+                    return START_NOT_STICKY;
+                }
+                activeTasks.incrementAndGet();
                 executor.submit(new Runnable() {
                     @Override
                     public void run() {
-                        downloadApp(app);
+                        try {
+                            downloadApp(app);
+                        } finally {
+                            inFlightIds.remove(key);
+                            if (activeTasks.decrementAndGet() <= 0) {
+                                stopSelf(latestStartId.get());
+                            }
+                        }
                     }
                 });
+            } else if (activeTasks.get() <= 0) {
+                stopSelf(latestStartId.get());
             }
+        } else if (activeTasks.get() <= 0) {
+            stopSelf(latestStartId.get());
         }
         return START_NOT_STICKY;
     }
@@ -138,10 +174,29 @@ public class DownloadService extends Service {
         File outFile = getTargetFile(app);
         File tmpFile = new File(outFile.getAbsolutePath() + ".part");
         HttpURLConnection conn = null;
-        InputStream is = null;
-        FileOutputStream fos = null;
+        java.io.BufferedInputStream is = null;
+        java.io.BufferedOutputStream fos = null;
 
         try {
+            if (cancelledIds.contains(app.id)) {
+                broadcast(app.id, 0, -2, null);
+                return;
+            }
+            if (Prefs.isWifiOnly(this)) {
+                ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+                NetworkInfo ni = cm != null ? cm.getActiveNetworkInfo() : null;
+                if (ni == null || !ni.isConnected() || ni.getType() != ConnectivityManager.TYPE_WIFI) {
+                    throw new Exception(Strings.t(this, "Включена загрузка только по Wi-Fi", "Wi-Fi only mode is enabled"));
+                }
+            }
+            if (!Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState())) {
+                throw new Exception(Strings.t(this, "Внешняя память недоступна", "External storage unavailable"));
+            }
+            File dir = getApkDir();
+            if (!dir.exists() && !dir.mkdirs()) {
+                throw new Exception(Strings.t(this, "Нет доступа к папке загрузок", "Cannot create download directory"));
+            }
+
             activeProgress.put(app.id, 0);
             broadcast(app.id, 0, 0, null);
             postProgressNotification(notifId, app.name, 0);
@@ -193,24 +248,25 @@ public class DownloadService extends Service {
                 break;
             }
             if (conn == null || code < 200 || code >= 300) {
-                throw new Exception("HTTP " + code);
+                throw new Exception(code < 0 ? "Redirect error" : ("HTTP " + code));
             }
 
             long total = conn.getContentLength();
             if (total <= 0) total = deliverySize;
 
-            is = conn.getInputStream();
-            fos = new FileOutputStream(tmpFile);
-            byte[] buf = new byte[8192];
+            is = new java.io.BufferedInputStream(conn.getInputStream(), 262144);
+            fos = new java.io.BufferedOutputStream(new FileOutputStream(tmpFile), 262144);
+            byte[] buf = new byte[262144];
             long downloaded = 0;
             int read;
             long lastNotify = 0;
+            int lastPct = -1;
 
             while ((read = is.read(buf)) != -1) {
                 if (cancelledIds.contains(app.id)) {
                     tmpFile.delete();
                     activeProgress.remove(app.id);
-                    nm.cancel(notifId);
+                    if (nm != null) nm.cancel(notifId);
                     broadcast(app.id, 0, -2, null);
                     return;
                 }
@@ -220,12 +276,20 @@ public class DownloadService extends Service {
                 if (pct > 100) pct = 100;
 
                 long now = System.currentTimeMillis();
-                if (now - lastNotify > 450 || pct == 100) {
+                if (now - lastNotify > 450 || (pct == 100 && lastPct < 100)) {
                     lastNotify = now;
+                    lastPct = pct;
                     activeProgress.put(app.id, pct);
                     broadcast(app.id, pct, 0, null);
                     postProgressNotification(notifId, app.name, pct);
                 }
+            }
+            if (cancelledIds.contains(app.id)) {
+                tmpFile.delete();
+                activeProgress.remove(app.id);
+                if (nm != null) nm.cancel(notifId);
+                broadcast(app.id, 0, -2, null);
+                return;
             }
             fos.flush();
             fos.close();
@@ -250,7 +314,7 @@ public class DownloadService extends Service {
             broadcast(app.id, 100, 1, null);
             if (Prefs.isKeepDlNotif(this)) {
                 postCompleteNotification(notifId, app.name, outFile);
-            } else {
+            } else if (nm != null) {
                 nm.cancel(notifId);
             }
 
@@ -283,6 +347,7 @@ public class DownloadService extends Service {
 
     @SuppressWarnings("deprecation")
     private void postProgressNotification(int id, String appName, int pct) {
+        if (nm == null) return;
         PendingIntent pi = PendingIntent.getActivity(
                 this, id, new Intent(this, MainActivity.class), PendingIntent.FLAG_UPDATE_CURRENT);
         String text = Strings.statusDownloading(this) + " " + pct + "%";
@@ -299,6 +364,8 @@ public class DownloadService extends Service {
             if (Build.VERSION.SDK_INT >= 14) {
                 b.setProgress(100, pct, pct == 0);
             }
+            Bitmap thumb = BitmapFactory.decodeResource(getResources(), Prefs.getLauncherIconRes(this));
+            if (thumb != null) b.setLargeIcon(thumb);
             n = b.getNotification();
         } else {
             n = new Notification(android.R.drawable.stat_sys_download, appName + ": " + text, System.currentTimeMillis());
@@ -310,6 +377,7 @@ public class DownloadService extends Service {
 
     @SuppressWarnings("deprecation")
     private void postCompleteNotification(int id, String appName, File apkFile) {
+        if (nm == null) return;
         Intent installIntent = new Intent(Intent.ACTION_VIEW);
         installIntent.setDataAndType(Uri.fromFile(apkFile), "application/vnd.android.package-archive");
         installIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -332,15 +400,8 @@ public class DownloadService extends Service {
                     .setAutoCancel(true)
                     .setContentIntent(pi);
             if (defaults != 0) b.setDefaults(defaults);
-            InputStream ais = null;
-            try {
-                ais = getAssets().open("icons/ic_notify_thumb.png");
-                Bitmap thumb = BitmapFactory.decodeStream(ais);
-                if (thumb != null) b.setLargeIcon(thumb);
-            } catch (Throwable ignored) {
-            } finally {
-                if (ais != null) try { ais.close(); } catch (Throwable ignored2) {}
-            }
+            Bitmap thumb = BitmapFactory.decodeResource(getResources(), Prefs.getLauncherIconRes(this));
+            if (thumb != null) b.setLargeIcon(thumb);
             n = b.getNotification();
         } else {
             n = new Notification(R.drawable.stat_sys_install_complete, appName + " — " + text, System.currentTimeMillis());
@@ -353,6 +414,7 @@ public class DownloadService extends Service {
 
     @SuppressWarnings("deprecation")
     private void postErrorNotification(int id, String appName, String err) {
+        if (nm == null) return;
         PendingIntent pi = PendingIntent.getActivity(
                 this, id, new Intent(this, MainActivity.class), PendingIntent.FLAG_UPDATE_CURRENT);
         String text = Strings.statusDownloadFailed(this) + (err != null ? (": " + err) : "");

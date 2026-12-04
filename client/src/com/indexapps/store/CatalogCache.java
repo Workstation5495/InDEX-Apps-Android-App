@@ -52,7 +52,10 @@ public final class CatalogCache {
 
     public static synchronized Entry get(Context ctx, String key) {
         Entry e = mem.get(key);
-        if (e != null) return e;
+        if (e != null) {
+            if (System.currentTimeMillis() - e.savedAt <= MAX_AGE_MS) return e;
+            mem.remove(key);
+        }
         File f = fileFor(ctx, key);
         if (!f.exists()) return null;
         ObjectInputStream in = null;
@@ -65,6 +68,7 @@ public final class CatalogCache {
             in = new ObjectInputStream(new FileInputStream(f));
             ApiClient.CatalogResult res = (ApiClient.CatalogResult) in.readObject();
             Entry loaded = new Entry(res, ts);
+            if (mem.size() > 16) mem.clear();
             mem.put(key, loaded);
             return loaded;
         } catch (Throwable t) {
@@ -77,6 +81,7 @@ public final class CatalogCache {
 
     public static synchronized void put(Context ctx, String key, ApiClient.CatalogResult res) {
         if (res == null || res.apps.isEmpty()) return;
+        if (mem.size() > 16) mem.clear();
         mem.put(key, new Entry(res, System.currentTimeMillis()));
         ObjectOutputStream out = null;
         try {

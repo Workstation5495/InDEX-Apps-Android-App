@@ -47,7 +47,7 @@ import java.util.Comparator;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Main Store UI for InDEX Apps v26.0.0 (Android 2.3 - 4.4):
+ * Main Store UI for InDEX Apps v26.0.1 (Android 2.3 - 4.4):
  * - Native ActionBar with Search, Sort, Settings, Categories, My Apps, Refresh, Account, About
  * - Green-bordered clickable Swipeable Promo Banner Carousel (ON by default)
  * - Section Bar (All | Apps | Games) + Dynamic Server Tabs & Active Category Bar
@@ -69,6 +69,7 @@ public class MainActivity extends Activity {
     private static final int SORT_MIN_SDK = 7;
 
     private static final int REQ_SETTINGS = 101;
+    private static final int REQ_SORT_CATEGORIES = 102;
 
     private final ArrayList<AppItem> allApps = new ArrayList<AppItem>();
     private final ArrayList<AppItem> searchApps = new ArrayList<AppItem>();
@@ -111,10 +112,9 @@ public class MainActivity extends Activity {
     private int bannerH = 0;
     private Button catAllBtn, catAppsBtn, catGamesBtn;
     private View catAllInd, catAppsInd, catGamesInd;
-    private HorizontalScrollView subTabScroll;
-    private LinearLayout subTabRow;
-    private View subTabDivider;
     private TextView statusBar;
+    private LinearLayout loadingCard;
+    private TextView loadingCardText;
     private TextView loadMoreFooter;
     private ListView listView;
     private StoreAdapter adapter;
@@ -179,6 +179,7 @@ public class MainActivity extends Activity {
         public void onMyApps() {
             onlyInstalled = !onlyInstalled;
             updateCategoryStyles();
+        if (listView != null) ThemeHelper.animateFadeIn(listView, 200);
             applyFilters();
             if (onlyInstalled) {
                 Toast.makeText(MainActivity.this,
@@ -195,17 +196,37 @@ public class MainActivity extends Activity {
         @Override
         public void onSettings() {
             startActivityForResult(new Intent(MainActivity.this, SettingsActivity.class), REQ_SETTINGS);
+            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
         }
 
         @Override
         public void onAbout() {
             startActivity(new Intent(MainActivity.this, AboutActivity.class));
+            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
         }
 
         @Override
         public void onRefresh() {
             Toast.makeText(MainActivity.this, Strings.loadingCatalog(MainActivity.this), Toast.LENGTH_SHORT).show();
             refreshCurrentView();
+        }
+
+        @Override
+        public void onAccount() {
+            AccountHelper.showAccountDialog(MainActivity.this, new Runnable() {
+                @Override
+                public void run() {
+                    if (Build.VERSION.SDK_INT >= 11) {
+                        invalidateOptionsMenu();
+                    }
+                }
+            });
+        }
+
+        @Override
+        public void onDev() {
+            startActivity(new Intent(MainActivity.this, DevActivity.class));
+            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
         }
     };
 
@@ -216,7 +237,12 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         if (!Prefs.isInitialized(this)) {
-            startActivity(new Intent(this, InitActivity.class));
+            Intent initIntent = new Intent(this, InitActivity.class);
+            if (getIntent() != null && getIntent().getData() != null) {
+                initIntent.setAction(getIntent().getAction());
+                initIntent.setData(getIntent().getData());
+            }
+            startActivity(initIntent);
             finish();
             return;
         }
@@ -235,10 +261,26 @@ public class MainActivity extends Activity {
         checkDeepLink();
     }
 
+    private void refreshHeaderIconAndTitle() {
+        if (isHoloActionBar()) {
+            Bitmap customIcon = null;
+            File cf = Prefs.getCustomIconFile(this);
+            if (cf.exists()) {
+                try {
+                    customIcon = BitmapFactory.decodeFile(cf.getAbsolutePath());
+                } catch (Throwable ignored) {}
+            }
+            HoloBar.setupMainHeader(this, Prefs.getCustomTitle(this), customIcon);
+        } else {
+            setTitle(Prefs.getCustomTitle(this));
+        }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
         ThemeHelper.applyOrientation(this);
+        refreshHeaderIconAndTitle();
         registerReceiver(dlReceiver, new IntentFilter(DownloadService.ACTION_PROGRESS));
         if (Prefs.isAutoRefreshResume(this)) {
             refreshCurrentView();
@@ -247,6 +289,9 @@ public class MainActivity extends Activity {
         }
         if (detailPanel != null) {
             detailPanel.refreshActionButtons();
+        }
+        if (Build.VERSION.SDK_INT >= 11) {
+            invalidateOptionsMenu();
         }
     }
 
@@ -263,6 +308,9 @@ public class MainActivity extends Activity {
         if (pendingSearchTask != null) {
             mainHandler.removeCallbacks(pendingSearchTask);
             pendingSearchTask = null;
+        }
+        if (detailPanel != null) {
+            detailPanel.cleanup();
         }
         super.onDestroy();
     }
@@ -283,11 +331,17 @@ public class MainActivity extends Activity {
         if (onlyInstalled) {
             onlyInstalled = false;
             updateCategoryStyles();
+        if (listView != null) ThemeHelper.animateFadeIn(listView, 200);
             applyFilters();
             return;
         }
         if (searchQuery.length() > 0) {
-            menuCallback.onSearchQuery("");
+            if (Build.VERSION.SDK_INT >= 11) {
+                HoloBar.clearSearch();
+            }
+            if (searchQuery.length() > 0) {
+                menuCallback.onSearchQuery("");
+            }
             return;
         }
         if (activeCategoryUrl != null) {
@@ -316,6 +370,48 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_SORT_CATEGORIES && resultCode == RESULT_OK && data != null) {
+            String action = data.getStringExtra(SortCategoriesActivity.RESULT_ACTION);
+            int idx = data.getIntExtra(SortCategoriesActivity.RESULT_INDEX, -1);
+            if ("tab".equals(action) && idx >= 0 && idx < serverTabs.size()) {
+                ApiClient.ServerTab st = serverTabs.get(idx);
+                activeCategoryUrl = null;
+                activeCategoryName = null;
+                onlyInstalled = false;
+                currentSort = SORT_SERVER;
+                updateCategoryStyles();
+                if (listView != null) ThemeHelper.animateFadeIn(listView, 200);
+                loadServerTab(st.browseUrl, true);
+            } else if ("installed".equals(action)) {
+                onlyInstalled = (idx == 1);
+                updateCategoryStyles();
+                if (listView != null) ThemeHelper.animateFadeIn(listView, 200);
+                applyFilters();
+                if (onlyInstalled) {
+                    Toast.makeText(this,
+                            Strings.t(this, "Показаны установленные приложения", "Showing installed apps"),
+                            Toast.LENGTH_SHORT).show();
+                }
+            } else if ("sort".equals(action) && idx >= 0) {
+                currentSort = idx;
+                applyFilters();
+                if (listView != null) ThemeHelper.animateFadeIn(listView, 200);
+            } else if ("category".equals(action)) {
+                onlyInstalled = false;
+                updateCategoryStyles();
+                if (listView != null) ThemeHelper.animateFadeIn(listView, 200);
+                if (idx < 0) {
+                    activeCategoryUrl = null;
+                    activeCategoryName = null;
+                    switchSection(currentCategory);
+                } else if (idx < serverCategories.size()) {
+                    ApiClient.ServerCategory sc = serverCategories.get(idx);
+                    currentSort = SORT_SERVER;
+                    loadServerBrowse(sc.name, sc.dataUrl, false, false);
+                }
+            }
+            return;
+        }
         if (requestCode == REQ_SETTINGS) {
             Intent i = new Intent(this, MainActivity.class);
             i.setFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION);
@@ -325,45 +421,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean isHoloActionBar() {
-        return Build.VERSION.SDK_INT >= 11
-                && !Prefs.DESIGN_CLASSIC_DARK.equals(Prefs.getDesignMode(this))
-                && !Prefs.DESIGN_CLASSIC_LIGHT.equals(Prefs.getDesignMode(this));
-    }
-
-    @Override
-    public boolean onKeyUp(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_MENU) {
-            showHardwareMenuDialog();
-            return true;
-        }
-        return super.onKeyUp(keyCode, event);
-    }
-
-    private void showHardwareMenuDialog() {
-        String[] items = new String[]{
-                Strings.t(this, "Поиск", "Search"),
-                Strings.t(this, "Сортировка", "Sort"),
-                Strings.t(this, "Обновить", "Refresh"),
-                Strings.tabMyApps(this),
-                Strings.settingsTitle(this),
-                Strings.aboutTitle(this)
-        };
-        new AlertDialog.Builder(this)
-                .setTitle(Prefs.getCustomTitle(this))
-                .setItems(items, new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialog, int which) {
-                        switch (which) {
-                            case 0: showSearchInputDialog(); break;
-                            case 1: menuCallback.onSort(); break;
-                            case 2: menuCallback.onRefresh(); break;
-                            case 3: menuCallback.onMyApps(); break;
-                            case 4: menuCallback.onSettings(); break;
-                            case 5: menuCallback.onAbout(); break;
-                        }
-                    }
-                })
-                .show();
+        return Build.VERSION.SDK_INT >= 11;
     }
 
     private void showSearchInputDialog() {
@@ -393,14 +451,10 @@ public class MainActivity extends Activity {
     public boolean onCreateOptionsMenu(Menu menu) {
         if (isHoloActionBar()) {
             HoloBar.setupMainMenu(this, menu, menuCallback);
-        } else {
-            menu.add(0, 3, 0, Strings.t(this, "Сортировка", "Sort")).setIcon(R.drawable.ic_clean_sort);
-            menu.add(0, 6, 1, Strings.tabMyApps(this)).setIcon(R.drawable.ic_menu_market_myapps);
-            menu.add(0, 7, 2, Strings.t(this, "Обновить", "Refresh"));
-            menu.add(0, 4, 3, Strings.settingsTitle(this)).setIcon(R.drawable.ic_clean_settings);
-            menu.add(0, 5, 4, Strings.aboutTitle(this)).setIcon(R.drawable.ic_menu_market_help);
+            return true;
         }
-        return true;
+        menu.clear();
+        return false;
     }
 
     @Override
@@ -409,12 +463,13 @@ public class MainActivity extends Activity {
             if (HoloBar.handleMenuItem(item, menuCallback)) return true;
         } else {
             switch (item.getItemId()) {
-                case 2: menuCallback.onCategories(); return true;
                 case 3: menuCallback.onSort(); return true;
                 case 4: menuCallback.onSettings(); return true;
                 case 5: menuCallback.onAbout(); return true;
                 case 6: menuCallback.onMyApps(); return true;
                 case 7: menuCallback.onRefresh(); return true;
+                case 8: menuCallback.onAccount(); return true;
+                case 9: menuCallback.onDev(); return true;
             }
         }
         return super.onOptionsItemSelected(item);
@@ -432,15 +487,19 @@ public class MainActivity extends Activity {
             root.setBackgroundColor(ThemeHelper.origBgColor(this));
         }
 
-        if (isHoloActionBar()) {
-            Bitmap customIcon = null;
-            File cf = Prefs.getCustomIconFile(this);
-            if (cf.exists()) customIcon = BitmapFactory.decodeFile(cf.getAbsolutePath());
-            HoloBar.setupMainHeader(this, Prefs.getCustomTitle(this), customIcon);
-        } else {
-            setTitle(Prefs.getCustomTitle(this));
+        refreshHeaderIconAndTitle();
+        if (!isHoloActionBar()) {
+            LegacyBar.attachLegacyMainBar(this, root, menuCallback, new Runnable() {
+                @Override
+                public void run() {
+                    showSearchInputDialog();
+                }
+            });
         }
 
+        if (detailPanel != null) {
+            detailPanel.cleanup();
+        }
         detailPanel = null;
         detailContentView = null;
         detailEmptyView = null;
@@ -462,7 +521,7 @@ public class MainActivity extends Activity {
             borderFrame.setOrientation(LinearLayout.VERTICAL);
             int borderInset = 0;
             if (Prefs.isBannerBorder(this)) {
-                borderInset = Math.max(2, ThemeHelper.dp(this, 2));
+                borderInset = 1;
                 borderFrame.setPadding(borderInset, borderInset, borderInset, borderInset);
                 GradientDrawable border = new GradientDrawable();
                 border.setColor(Color.TRANSPARENT);
@@ -472,8 +531,8 @@ public class MainActivity extends Activity {
             }
 
             bannerW = Math.max(120, availW - pad * 2 - borderInset * 2);
-            int maxH = Math.max(ThemeHelper.dp(this, 64), Math.round(dm.heightPixels * 0.25f));
-            bannerH = Math.min(bannerW / 2, maxH);
+            int maxH = Math.max(ThemeHelper.dp(this, 80), Math.round(dm.heightPixels * 0.30f));
+            bannerH = Math.min(Math.round(bannerW * 0.58f), maxH);
 
             bannerScroll = new HorizontalScrollView(this);
             bannerScroll.setHorizontalScrollBarEnabled(false);
@@ -526,8 +585,8 @@ public class MainActivity extends Activity {
         LinearLayout catBar = new LinearLayout(this);
         catBar.setOrientation(LinearLayout.HORIZONTAL);
         if (ThemeHelper.isOriginal(this)) {
-            int cTop = ThemeHelper.isOriginalLight(this) ? Color.parseColor("#ECEFEC") : Color.parseColor("#252A2F");
-            int cBot = ThemeHelper.isOriginalLight(this) ? Color.parseColor("#D3D8D2") : Color.parseColor("#171A1D");
+            int cTop = ThemeHelper.isOriginalLight(this) ? Color.parseColor("#F2F4F6") : Color.parseColor("#212529");
+            int cBot = ThemeHelper.isOriginalLight(this) ? Color.parseColor("#DFE3E8") : Color.parseColor("#171A1D");
             catBar.setBackgroundDrawable(new GradientDrawable(
                     GradientDrawable.Orientation.TOP_BOTTOM, new int[]{cTop, cBot}));
         }
@@ -550,11 +609,31 @@ public class MainActivity extends Activity {
         div.setBackgroundColor(0x33888888);
         root.addView(div, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1));
 
-        subTabScroll = null;
-        subTabRow = null;
-        subTabDivider = null;
+        // 3. Loading Spinner Card + Status Bar (clickable to retry on error or apply search suggestion)
+        loadingCard = new LinearLayout(this);
+        loadingCard.setOrientation(LinearLayout.HORIZONTAL);
+        loadingCard.setGravity(Gravity.CENTER);
+        int lPad = ThemeHelper.dp(this, 10);
+        loadingCard.setPadding(lPad, lPad, lPad, lPad);
+        if (ThemeHelper.isOriginal(this)) {
+            ThemeHelper.styleOriginalRow(this, loadingCard);
+        }
+        android.widget.ProgressBar spinner = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
+        LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(
+                ThemeHelper.dp(this, 22), ThemeHelper.dp(this, 22));
+        spLp.rightMargin = ThemeHelper.dp(this, 10);
+        loadingCard.addView(spinner, spLp);
+        loadingCardText = new TextView(this);
+        loadingCardText.setTextSize(13);
+        loadingCardText.setText(Strings.loadingCatalog(this));
+        loadingCard.addView(loadingCardText);
+        loadingCard.setVisibility(View.GONE);
+        LinearLayout.LayoutParams lcLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        int lm = ThemeHelper.dp(this, 6);
+        lcLp.setMargins(lm, lm, lm, 0);
+        (twoPane ? leftCol : root).addView(loadingCard, lcLp);
 
-        // 3. Status Bar (clickable to retry on error or apply search suggestion)
         statusBar = new TextView(this);
         statusBar.setGravity(Gravity.CENTER);
         int sPad = ThemeHelper.dp(this, 8);
@@ -582,6 +661,7 @@ public class MainActivity extends Activity {
             int lp = ThemeHelper.dp(this, smallW ? 4 : 6);
             listView.setPadding(lp, lp, lp, lp);
         }
+        ThemeHelper.applyListAnimation(listView);
 
         loadMoreFooter = new TextView(this);
         loadMoreFooter.setGravity(Gravity.CENTER);
@@ -611,6 +691,7 @@ public class MainActivity extends Activity {
                     Intent i = new Intent(MainActivity.this, AppDetailActivity.class);
                     i.putExtra(AppDetailActivity.EXTRA_APP, app);
                     startActivity(i);
+                    overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
                 }
             }
         });
@@ -669,6 +750,7 @@ public class MainActivity extends Activity {
 
         setContentView(root);
         updateCategoryStyles();
+        if (listView != null) ThemeHelper.animateFadeIn(listView, 200);
         updateBanner();
         if (!Prefs.isWelcomeShown(this)) {
             showOnceWelcomeDialog();
@@ -717,6 +799,7 @@ public class MainActivity extends Activity {
         activeCategoryUrl = null;
         activeCategoryName = null;
         updateCategoryStyles();
+        if (listView != null) ThemeHelper.animateFadeIn(listView, 200);
 
         if (catIdx == CAT_ALL) {
             loadCatalog();
@@ -760,7 +843,7 @@ public class MainActivity extends Activity {
         forceRefresh = true;
         if (showingRemoteSearch && searchQuery.length() >= 2) {
             searchRemote(searchQuery);
-        } else if (activeTabUrl != null && activeTabUrl.length() > 0 && activeCategoryUrl == null && currentCategory != CAT_ALL) {
+        } else if (activeTabUrl != null && activeTabUrl.length() > 0 && activeCategoryUrl == null) {
             loadServerTab(activeTabUrl, false);
         } else if (activeCategoryUrl != null && activeCategoryUrl.length() > 0) {
             loadServerBrowse(activeCategoryName, activeCategoryUrl, false, false);
@@ -782,27 +865,19 @@ public class MainActivity extends Activity {
     private void styleCat(Button b, View ind, boolean active, int accent) {
         boolean isLight = ThemeHelper.isLightTheme(this);
         b.setTypeface(null, active ? Typeface.BOLD : Typeface.NORMAL);
+        b.setShadowLayer(0f, 0f, 0f, 0);
         if (active) {
-            GradientDrawable fill = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{ThemeHelper.TEGRA_GREEN_TOP, ThemeHelper.TEGRA_GREEN_BOT});
-            fill.setCornerRadius(0f);
-            b.setBackgroundDrawable(fill);
+            b.setBackgroundColor(accent);
             b.setTextColor(Color.WHITE);
-            b.setShadowLayer(1.2f, 0f, 1f, 0x88000000);
-            ind.setBackgroundColor(ThemeHelper.TEGRA_GREEN_BORDER);
+            int dr = Math.max(0, (int) (Color.red(accent) * 0.62f));
+            int dg = Math.max(0, (int) (Color.green(accent) * 0.62f));
+            int db = Math.max(0, (int) (Color.blue(accent) * 0.62f));
+            ind.setBackgroundColor(Color.rgb(dr, dg, db));
         } else {
             b.setBackgroundColor(Color.TRANSPARENT);
-            b.setTextColor(isLight ? Color.parseColor("#555B55") : Color.parseColor("#AAB2BA"));
-            b.setShadowLayer(0f, 0f, 0f, 0);
+            b.setTextColor(isLight ? Color.parseColor("#52585E") : Color.parseColor("#9299A0"));
             ind.setBackgroundColor(Color.TRANSPARENT);
         }
-    }
-
-    @SuppressWarnings("deprecation")
-    private void rebuildSubTabsBar() {
-        if (subTabRow != null) subTabRow.removeAllViews();
-        if (subTabScroll != null) subTabScroll.setVisibility(View.GONE);
-        if (subTabDivider != null) subTabDivider.setVisibility(View.GONE);
     }
 
     private void showCategoriesDialog() {
@@ -819,99 +894,24 @@ public class MainActivity extends Activity {
                     });
             return;
         }
-        final int count = serverCategories.size() + 1;
-        String[] items = new String[count];
-        items[0] = Strings.t(this, "Все в этом разделе", "All in this section");
-        int checked = 0;
-        for (int i = 0; i < serverCategories.size(); i++) {
-            ApiClient.ServerCategory sc = serverCategories.get(i);
-            items[i + 1] = sc.name;
-            if (sc.dataUrl.equals(activeCategoryUrl)) {
-                checked = i + 1;
-            }
-        }
-        new AlertDialog.Builder(this)
-                .setTitle(Strings.tabCategories(this) + " (" + serverCategories.size() + ")")
-                .setSingleChoiceItems(items, checked, new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialog, int which) {
-                        dialog.dismiss();
-                        onlyInstalled = false;
-                        updateCategoryStyles();
-                        if (which == 0) {
-                            activeCategoryUrl = null;
-                            activeCategoryName = null;
-                            switchSection(currentCategory);
-                        } else {
-                            ApiClient.ServerCategory sc = serverCategories.get(which - 1);
-                            currentSort = SORT_SERVER;
-                            loadServerBrowse(sc.name, sc.dataUrl, false, false);
-                        }
-                    }
-                })
-                .show();
+        showSortAndCategoriesMenu(true);
     }
 
     private void showSortDialog() {
-        final int tabCount = serverTabs.size();
-        final boolean hasCats = !serverCategories.isEmpty();
-        final int catSlot = hasCats ? 1 : 0;
-        final String[] localItems = new String[]{
-                Strings.t(this, "По умолчанию", "Default Order"),
-                Strings.t(this, "Имя (А → Я)", "Name (A → Z)"),
-                Strings.t(this, "Имя (Я → А)", "Name (Z → A)"),
-                Strings.t(this, "Рейтинг (сначала высокие)", "Rating (Highest first)"),
-                Strings.t(this, "Размер (сначала маленькие)", "Size (Smallest first)"),
-                Strings.t(this, "Размер (сначала большие)", "Size (Largest first)"),
-                Strings.t(this, "Сначала новые", "Newest first"),
-                Strings.t(this, "Мин. версия Android", "Min Android version")
-        };
+        showSortAndCategoriesMenu(false);
+    }
 
-        String[] items = new String[tabCount + catSlot + localItems.length];
-        int checked = tabCount + catSlot + currentSort;
-        for (int i = 0; i < tabCount; i++) {
-            ApiClient.ServerTab st = serverTabs.get(i);
-            items[i] = st.title;
-            if (activeCategoryUrl == null && currentSort == SORT_SERVER
-                    && st.browseUrl != null && st.browseUrl.equals(activeTabUrl)) {
-                checked = i;
-            }
-        }
-        if (hasCats) {
-            items[tabCount] = (activeCategoryName != null && activeCategoryName.length() > 0)
-                    ? Strings.t(this, "Категория: " + activeCategoryName + "...", "Category: " + activeCategoryName + "...")
-                    : Strings.t(this, "Категории (" + serverCategories.size() + ")...", "Categories (" + serverCategories.size() + ")...");
-            if (activeCategoryUrl != null) {
-                checked = tabCount;
-            }
-        }
-        for (int i = 0; i < localItems.length; i++) {
-            items[tabCount + catSlot + i] = localItems[i];
-        }
-
-        new AlertDialog.Builder(this)
-                .setTitle(Strings.t(this, "Сортировка и категории", "Sort & Categories"))
-                .setSingleChoiceItems(items, checked, new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialog, int which) {
-                        dialog.dismiss();
-                        if (which < tabCount) {
-                            ApiClient.ServerTab st = serverTabs.get(which);
-                            activeCategoryUrl = null;
-                            activeCategoryName = null;
-                            onlyInstalled = false;
-                            currentSort = SORT_SERVER;
-                            updateCategoryStyles();
-                            loadServerTab(st.browseUrl, true);
-                        } else if (hasCats && which == tabCount) {
-                            showCategoriesDialog();
-                        } else {
-                            currentSort = which - tabCount - catSlot;
-                            applyFilters();
-                        }
-                    }
-                })
-                .show();
+    private void showSortAndCategoriesMenu(boolean categoriesOnly) {
+        Intent i = new Intent(this, SortCategoriesActivity.class);
+        i.putExtra(SortCategoriesActivity.EXTRA_CATEGORIES_ONLY, categoriesOnly);
+        i.putExtra(SortCategoriesActivity.EXTRA_CURRENT_SORT, currentSort);
+        i.putExtra(SortCategoriesActivity.EXTRA_ONLY_INSTALLED, onlyInstalled);
+        i.putExtra(SortCategoriesActivity.EXTRA_ACTIVE_CAT_URL, activeCategoryUrl);
+        i.putExtra(SortCategoriesActivity.EXTRA_ACTIVE_TAB_URL, activeTabUrl);
+        i.putExtra(SortCategoriesActivity.EXTRA_SERVER_CATEGORIES, serverCategories);
+        i.putExtra(SortCategoriesActivity.EXTRA_SERVER_TABS, serverTabs);
+        startActivityForResult(i, REQ_SORT_CATEGORIES);
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
     }
 
     private void updateBannerDots(int active) {
@@ -931,7 +931,10 @@ public class MainActivity extends Activity {
         int resId = getResources().getIdentifier("baner", "drawable", getPackageName());
         File customBanner = Prefs.getCustomBannerFile(this);
         if (customBanner.exists()) {
-            Bitmap b = BitmapFactory.decodeFile(customBanner.getAbsolutePath());
+            Bitmap b = null;
+            try {
+                b = BitmapFactory.decodeFile(customBanner.getAbsolutePath());
+            } catch (Throwable ignored) {}
             if (b != null) {
                 ImageView iv = new ImageView(this);
                 iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -953,14 +956,20 @@ public class MainActivity extends Activity {
         }
 
         ArrayList<ApiClient.BannerItem> items = new ArrayList<ApiClient.BannerItem>();
-        if (rawItems.size() >= 1) {
-            items.add(rawItems.get(0));
-        }
-        if (rawItems.size() >= 4) {
-            items.add(rawItems.get(3));
-        }
+        // Always show our Bugdroid-with-ship banner first
         if (resId != 0) {
             items.add(new ApiClient.BannerItem("", Prefs.getCustomTitle(this), "", null));
+        }
+        for (ApiClient.BannerItem bi : rawItems) {
+            String lowUrl = bi.imageUrl != null ? bi.imageUrl.toLowerCase(java.util.Locale.US) : "";
+            String lowTitle = bi.title != null ? bi.title.toLowerCase(java.util.Locale.US) : "";
+            String lowPkg = (bi.targetApp != null && bi.targetApp.packageName != null)
+                    ? bi.targetApp.packageName.toLowerCase(java.util.Locale.US) : "";
+            if (lowUrl.contains("notpipe") || lowTitle.contains("notpipe") || lowPkg.contains("notpipe")
+                    || lowUrl.endsWith("/media/games.png")) {
+                continue;
+            }
+            items.add(bi);
         }
 
         if (items.isEmpty()) {
@@ -981,6 +990,12 @@ public class MainActivity extends Activity {
                 });
             } else if (resId != 0) {
                 iv.setImageResource(resId);
+                iv.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        startActivity(new Intent(MainActivity.this, AboutActivity.class));
+                    }
+                });
             }
             bannerTrack.addView(iv, new LinearLayout.LayoutParams(bannerW, bannerH));
         }
@@ -1005,9 +1020,13 @@ public class MainActivity extends Activity {
     private void handleBannerClick(ApiClient.BannerItem bi) {
         if (bi == null) return;
         if (bi.targetApp != null) {
-            Intent i = new Intent(this, AppDetailActivity.class);
-            i.putExtra(AppDetailActivity.EXTRA_APP, bi.targetApp);
-            startActivity(i);
+            if (ThemeHelper.isTwoPane(this) && detailPanel != null) {
+                selectAppInPane(bi.targetApp);
+            } else {
+                Intent i = new Intent(this, AppDetailActivity.class);
+                i.putExtra(AppDetailActivity.EXTRA_APP, bi.targetApp);
+                startActivity(i);
+            }
             return;
         }
         if (bi.targetUrl != null && bi.targetUrl.length() > 0) {
@@ -1026,12 +1045,22 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void setLoadingVisible(boolean visible, String msg) {
+        if (loadingCard == null) return;
+        if (visible) {
+            if (loadingCardText != null && msg != null) loadingCardText.setText(msg);
+            loadingCard.setVisibility(View.VISIBLE);
+            if (statusBar != null) statusBar.setVisibility(View.GONE);
+        } else {
+            loadingCard.setVisibility(View.GONE);
+        }
+    }
+
     private void searchRemote(final String q) {
         final String url = Prefs.getServerUrl(this);
         final String queryLow = q.toLowerCase();
         final int seq = requestSeq.incrementAndGet();
-        statusBar.setVisibility(View.VISIBLE);
-        statusBar.setText(Strings.t(this, "Поиск на сервере: ", "Searching server: ") + q + "...");
+        setLoadingVisible(true, Strings.t(this, "Поиск на сервере: ", "Searching server: ") + q + "...");
 
         new Thread(new Runnable() {
             @Override
@@ -1042,6 +1071,7 @@ public class MainActivity extends Activity {
                         @Override
                         public void run() {
                             if (isFinishing() || seq != requestSeq.get() || !queryLow.equals(searchQuery)) return;
+                            setLoadingVisible(false, null);
                             showingRemoteSearch = true;
                             searchApps.clear();
                             searchApps.addAll(res.apps);
@@ -1063,6 +1093,7 @@ public class MainActivity extends Activity {
                         @Override
                         public void run() {
                             if (isFinishing() || seq != requestSeq.get()) return;
+                            setLoadingVisible(false, null);
                             Dialogs.showErrorWithRetry(MainActivity.this,
                                     Strings.t(MainActivity.this, "Ошибка поиска", "Search Error"),
                                     FdfeClient.describeError(MainActivity.this, e),
@@ -1121,12 +1152,12 @@ public class MainActivity extends Activity {
 
         CatalogCache.Entry cached = CatalogCache.get(this, key);
         if (cached != null) {
+            setLoadingVisible(false, null);
             handleCatalogResult(cached.data);
             statusBar.setVisibility(View.GONE);
             if (cached.isFresh() && !force) return;
         } else if (allApps.isEmpty()) {
-            statusBar.setVisibility(View.VISIBLE);
-            statusBar.setText(Strings.loadingCatalog(this));
+            setLoadingVisible(true, Strings.loadingCatalog(this));
         }
         final boolean hadCache = cached != null;
 
@@ -1140,6 +1171,7 @@ public class MainActivity extends Activity {
                         @Override
                         public void run() {
                             if (isFinishing() || seq != requestSeq.get()) return;
+                            setLoadingVisible(false, null);
                             if (hadCache) {
                                 // refresh quietly: keep what the user sees, only swap the data
                                 applyServerCatalogResult(res, null, null, true);
@@ -1154,6 +1186,7 @@ public class MainActivity extends Activity {
                         @Override
                         public void run() {
                             if (isFinishing() || seq != requestSeq.get()) return;
+                            setLoadingVisible(false, null);
                             if (hadCache) return; // stale data is on screen, stay silent
                             String err = FdfeClient.describeError(MainActivity.this, e);
                             statusBar.setVisibility(View.VISIBLE);
@@ -1195,16 +1228,15 @@ public class MainActivity extends Activity {
 
         CatalogCache.Entry cached = CatalogCache.get(this, key);
         if (cached != null) {
+            setLoadingVisible(false, null);
             applyServerCatalogResult(cached.data, catName, catName != null ? dataUrl : null, replaceCategories);
             if (listView != null) listView.setSelection(0);
             statusBar.setVisibility(View.GONE);
             if (cached.isFresh() && !force) return;
         } else {
-            statusBar.setVisibility(View.VISIBLE);
-            statusBar.setText(catName != null
+            setLoadingVisible(true, catName != null
                     ? (Strings.t(this, "Загрузка: ", "Loading: ") + catName + "...")
                     : Strings.loadingCatalog(this));
-            rebuildSubTabsBar();
         }
         final boolean hadCache = cached != null;
 
@@ -1219,6 +1251,7 @@ public class MainActivity extends Activity {
                         @Override
                         public void run() {
                             if (isFinishing() || seq != requestSeq.get()) return;
+                            setLoadingVisible(false, null);
                             applyServerCatalogResult(res, catName, catName != null ? dataUrl : null, replaceCategories);
                             if (!hadCache && listView != null) listView.setSelection(0);
                         }
@@ -1229,6 +1262,7 @@ public class MainActivity extends Activity {
                         @Override
                         public void run() {
                             if (isFinishing() || seq != requestSeq.get()) return;
+                            setLoadingVisible(false, null);
                             if (hadCache) return;
                             if (fallbackLocalOnError && !allApps.isEmpty()) {
                                 statusBar.setVisibility(View.GONE);
@@ -1278,19 +1312,18 @@ public class MainActivity extends Activity {
         activeTabUrl = tabUrl;
         nextPageUrl = null;
         loadingNextPage = false;
-        rebuildSubTabsBar();
         final String key = cacheKey("tab|" + tabUrl);
         final boolean force = forceRefresh;
         forceRefresh = false;
 
         CatalogCache.Entry cached = CatalogCache.get(this, key);
         if (cached != null) {
+            setLoadingVisible(false, null);
             applyTabResult(cached.data, scrollToTop);
             statusBar.setVisibility(View.GONE);
             if (cached.isFresh() && !force) return;
         } else {
-            statusBar.setVisibility(View.VISIBLE);
-            statusBar.setText(Strings.loadingCatalog(this));
+            setLoadingVisible(true, Strings.loadingCatalog(this));
         }
         final boolean hadCache = cached != null;
 
@@ -1305,6 +1338,7 @@ public class MainActivity extends Activity {
                         @Override
                         public void run() {
                             if (isFinishing() || seq != requestSeq.get()) return;
+                            setLoadingVisible(false, null);
                             applyTabResult(res, scrollToTop && !hadCache);
                         }
                     });
@@ -1314,6 +1348,7 @@ public class MainActivity extends Activity {
                         @Override
                         public void run() {
                             if (isFinishing() || seq != requestSeq.get()) return;
+                            setLoadingVisible(false, null);
                             if (hadCache) return;
                             String err = FdfeClient.describeError(MainActivity.this, e);
                             statusBar.setVisibility(View.VISIBLE);
@@ -1368,7 +1403,6 @@ public class MainActivity extends Activity {
             updateBanner();
         }
 
-        rebuildSubTabsBar();
         updateFooterVisibility();
         applyFilters();
     }
@@ -1467,17 +1501,17 @@ public class MainActivity extends Activity {
     private void showOnceWelcomeDialog() {
         Prefs.setWelcomeShown(this, true);
         new AlertDialog.Builder(this)
-                .setTitle(Strings.t(this, "Добро пожаловать в InDEX Apps", "Welcome to InDEX Apps"))
+                .setTitle(Strings.t(this, "Аккаунт InDEX Apps", "InDEX Apps Account"))
                 .setMessage(Strings.t(this,
-                        "Здесь собраны игры и программы для вашего Android — просто выбирайте нужное и устанавливайте в одно касание.\n\nПодробно о возможностях магазина можно почитать в разделе «О приложении».",
-                        "Find games and apps for your Android device and install them in a single tap.\n\nYou can read the full overview anytime in About."))
-                .setPositiveButton(Strings.aboutTitle(this), new DialogInterface.OnClickListener() {
+                        "Создайте аккаунт или войдите в существующий, чтобы оставлять отзывы, сохранять профиль и просматривать свои приложения в InDEX Dev.",
+                        "Create an account or sign in to post reviews, sync your profile, and view your apps in InDEX Dev."))
+                .setPositiveButton(Strings.t(this, "Создать / Войти", "Create / Sign In"), new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
-                        startActivity(new Intent(MainActivity.this, AboutActivity.class));
+                        AccountHelper.showAccountDialog(MainActivity.this, null);
                     }
                 })
-                .setNegativeButton(Strings.t(this, "Понятно", "Got it"), null)
+                .setNegativeButton(Strings.t(this, "Позже", "Later"), null)
                 .show();
     }
 
@@ -1486,7 +1520,9 @@ public class MainActivity extends Activity {
         if (intent == null) return;
         String openId = intent.getStringExtra("open_app_id");
         if ((openId == null || openId.length() == 0) && intent.getData() != null) {
-            openId = intent.getData().getQueryParameter("id");
+            try {
+                openId = intent.getData().getQueryParameter("id");
+            } catch (Exception ignored) {}
         }
         if (openId == null || openId.length() == 0) return;
         intent.removeExtra("open_app_id");
@@ -1542,6 +1578,10 @@ public class MainActivity extends Activity {
         ArrayList<AppItem> source = showingRemoteSearch ? searchApps : allApps;
 
         for (AppItem a : source) {
+            if (a == null || a.packageName == null || a.packageName.trim().length() == 0) continue;
+            if ("notworked".equalsIgnoreCase(a.rawCategory) || "not_worked".equalsIgnoreCase(a.rawCategory)) {
+                continue;
+            }
             if (hideIncompat && !PackageHelper.isCompatible(a)) continue;
             if (onlyInstalled && PackageHelper.getInstallStatus(this, a) == PackageHelper.STATUS_NOT_INSTALLED) {
                 continue;
@@ -1586,13 +1626,11 @@ public class MainActivity extends Activity {
         }
 
         if (statusBar != null) {
-            if (visibleApps.isEmpty() && (!source.isEmpty() || showingRemoteSearch || onlyInstalled)) {
+            if (visibleApps.isEmpty()) {
                 statusBar.setVisibility(View.VISIBLE);
                 statusBar.setText(Strings.emptyList(this));
-            } else if (!source.isEmpty() || showingRemoteSearch) {
-                if (suggestedSearchQuery == null) {
-                    statusBar.setVisibility(View.GONE);
-                }
+            } else if (suggestedSearchQuery == null) {
+                statusBar.setVisibility(View.GONE);
             }
         }
         updateFooterVisibility();
@@ -1671,13 +1709,10 @@ public class MainActivity extends Activity {
                 h = (RowHolder) v.getTag();
             }
 
+            boolean rowSelected = (detailPanel != null && selectedApp == app);
             if (detailPanel != null) {
-                if (selectedApp == app) {
-                    android.graphics.drawable.GradientDrawable sel = new android.graphics.drawable.GradientDrawable();
-                    sel.setCornerRadius(0f);
-                    sel.setColor(0x246BA300);
-                    sel.setStroke(ThemeHelper.dp(MainActivity.this, 2), ThemeHelper.TEGRA_GREEN);
-                    v.setBackgroundDrawable(sel);
+                if (rowSelected) {
+                    ThemeHelper.styleTileCard(MainActivity.this, v, true);
                     h.actionBtn.setVisibility(View.GONE);
                 } else {
                     if (isOrig) {
@@ -1691,6 +1726,14 @@ public class MainActivity extends Activity {
             } else {
                 h.actionBtn.setVisibility(View.VISIBLE);
             }
+
+            boolean isLight = ThemeHelper.isLightTheme(MainActivity.this);
+            h.name.setTextColor(rowSelected
+                    ? Color.parseColor("#F4F6F4")
+                    : (isLight ? Color.parseColor("#1A1E22") : Color.parseColor("#EAECEF")));
+            h.sub.setTextColor(rowSelected
+                    ? Color.parseColor("#DCE3DC")
+                    : (isLight ? Color.parseColor("#5C636A") : Color.parseColor("#9AA0A6")));
 
             int iconDp = Prefs.getListIconSizeDp(MainActivity.this);
             if (compactScreen && iconDp > 36) {
@@ -1741,7 +1784,8 @@ public class MainActivity extends Activity {
                 h.warn.setVisibility(View.GONE);
             }
 
-            Integer pct = DownloadService.getProgress(app.id);
+            String dlKey = (app.id != null && app.id.length() > 0) ? app.id : app.packageName;
+            Integer pct = DownloadService.getProgress(dlKey);
             int st = PackageHelper.getInstallStatus(MainActivity.this, app);
 
             if (pct != null) {

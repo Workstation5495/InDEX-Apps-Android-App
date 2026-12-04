@@ -16,10 +16,6 @@ public final class Strings {
         return isRu(ctx) ? ru : en;
     }
 
-    public static String tabStore(Context ctx) {
-        return t(ctx, "Приложения", "Apps");
-    }
-
     public static String tabCategories(Context ctx) {
         return t(ctx, "Категории", "Categories");
     }

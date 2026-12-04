@@ -17,10 +17,10 @@ import android.widget.Button;
  * - Classic Dark / Classic Light (Android 2.x)
  */
 public final class ThemeHelper {
-    public static final int TEGRA_GREEN = Color.parseColor("#6BA300");
-    public static final int TEGRA_GREEN_TOP = Color.parseColor("#74B200");
-    public static final int TEGRA_GREEN_BOT = Color.parseColor("#528000");
-    public static final int TEGRA_GREEN_BORDER = Color.parseColor("#3B5C00");
+    public static final int TEGRA_GREEN = Color.parseColor("#5C8A00");
+    public static final int TEGRA_GREEN_TOP = Color.parseColor("#639400");
+    public static final int TEGRA_GREEN_BOT = Color.parseColor("#476B00");
+    public static final int TEGRA_GREEN_BORDER = Color.parseColor("#354F00");
 
     private ThemeHelper() {}
 
@@ -33,16 +33,9 @@ public final class ThemeHelper {
         return Prefs.DESIGN_ORIG_LIGHT.equals(Prefs.getDesignMode(ctx));
     }
 
-    public static boolean isClassic(Context ctx) {
-        String mode = Prefs.getDesignMode(ctx);
-        return Prefs.DESIGN_CLASSIC_DARK.equals(mode) || Prefs.DESIGN_CLASSIC_LIGHT.equals(mode);
-    }
-
     public static void applyActivityTheme(Activity act, boolean withActionBar) {
         String mode = Prefs.getDesignMode(act);
-        boolean classic = isClassic(act);
-
-        if (Build.VERSION.SDK_INT >= 11 && !classic) {
+        if (Build.VERSION.SDK_INT >= 11) {
             if (Prefs.DESIGN_ORIG_LIGHT.equals(mode)) {
                 if (withActionBar && Build.VERSION.SDK_INT >= 14) {
                     act.setTheme(android.R.style.Theme_Holo_Light_DarkActionBar);
@@ -51,20 +44,17 @@ public final class ThemeHelper {
                             ? android.R.style.Theme_Holo_Light
                             : android.R.style.Theme_Holo_Light_NoActionBar);
                 }
-            } else if (Prefs.DESIGN_HOLO_LIGHT.equals(mode)) {
-                act.setTheme(withActionBar
-                        ? android.R.style.Theme_Holo_Light
-                        : android.R.style.Theme_Holo_Light_NoActionBar);
             } else {
                 act.setTheme(withActionBar
                         ? android.R.style.Theme_Holo
                         : android.R.style.Theme_Holo_NoActionBar);
             }
         } else {
-            boolean light = Prefs.DESIGN_HOLO_LIGHT.equals(mode)
-                    || Prefs.DESIGN_CLASSIC_LIGHT.equals(mode)
-                    || Prefs.DESIGN_ORIG_LIGHT.equals(mode);
-            if (withActionBar) {
+            boolean light = Prefs.DESIGN_ORIG_LIGHT.equals(mode);
+            boolean customLegacyBar = (act instanceof MainActivity
+                    || act instanceof DevActivity
+                    || act instanceof SortCategoriesActivity);
+            if (withActionBar && !customLegacyBar) {
                 act.setTheme(light ? android.R.style.Theme_Light : android.R.style.Theme_Black);
             } else {
                 act.setTheme(light ? android.R.style.Theme_Light_NoTitleBar : android.R.style.Theme_Black_NoTitleBar);
@@ -73,7 +63,10 @@ public final class ThemeHelper {
     }
 
     public static void applyOrientation(Activity act) {
-        String ori = Prefs.getOrientation(act);
+        applyOrientation(act, Prefs.getOrientation(act));
+    }
+
+    public static void applyOrientation(Activity act, String ori) {
         if ("landscape".equals(ori)) {
             act.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
         } else if ("sensor".equals(ori)) {
@@ -84,21 +77,17 @@ public final class ThemeHelper {
     }
 
     public static int accentColor(Context ctx) {
-        String mode = Prefs.getDesignMode(ctx);
-        if (Prefs.DESIGN_ORIG_DARK.equals(mode) || Prefs.DESIGN_ORIG_LIGHT.equals(mode)) return TEGRA_GREEN;
-        if (Prefs.DESIGN_CLASSIC_DARK.equals(mode)) return 0xFF99CC00;
-        if (Prefs.DESIGN_CLASSIC_LIGHT.equals(mode)) return 0xFF669900;
-        return 0xFF33B5E5;
+        return isLightTheme(ctx) ? Color.parseColor("#4D7500") : TEGRA_GREEN;
     }
 
     public static int origBgColor(Context ctx) {
-        return isOriginalLight(ctx) ? Color.parseColor("#E3E7E2") : Color.parseColor("#111315");
+        return isOriginalLight(ctx) ? Color.parseColor("#ECEEF0") : Color.parseColor("#141618");
     }
 
     @SuppressWarnings("deprecation")
     public static void styleOriginalActionBar(Context ctx, View bar) {
-        int top = isOriginalLight(ctx) ? Color.parseColor("#FFFFFF") : Color.parseColor("#2A2E33");
-        int bot = isOriginalLight(ctx) ? Color.parseColor("#E8ECE7") : Color.parseColor("#1A1D20");
+        int top = isOriginalLight(ctx) ? Color.parseColor("#F8F9FA") : Color.parseColor("#25292E");
+        int bot = isOriginalLight(ctx) ? Color.parseColor("#E2E5E9") : Color.parseColor("#181B1E");
         GradientDrawable gd = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{top, bot});
@@ -107,9 +96,9 @@ public final class ThemeHelper {
 
     @SuppressWarnings("deprecation")
     public static void styleOriginalRow(Context ctx, View row) {
-        int top = isOriginalLight(ctx) ? Color.parseColor("#FFFFFF") : Color.parseColor("#22262B");
-        int bot = isOriginalLight(ctx) ? Color.parseColor("#EEF1ED") : Color.parseColor("#181B1F");
-        int stroke = isOriginalLight(ctx) ? Color.parseColor("#C2C8C0") : Color.parseColor("#32383F");
+        int top = isOriginalLight(ctx) ? Color.parseColor("#FFFFFF") : Color.parseColor("#1E2226");
+        int bot = isOriginalLight(ctx) ? Color.parseColor("#F3F5F7") : Color.parseColor("#171A1D");
+        int stroke = isOriginalLight(ctx) ? Color.parseColor("#CFD4DA") : Color.parseColor("#2B3036");
         GradientDrawable gd = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{top, bot});
         gd.setCornerRadius(0f);
         gd.setStroke(1, stroke);
@@ -117,20 +106,17 @@ public final class ThemeHelper {
     }
 
     public static int bannerBorderColor(Context ctx) {
-        return isLightTheme(ctx) ? Color.parseColor("#5C9400") : Color.parseColor("#76B900");
+        return isLightTheme(ctx) ? Color.parseColor("#4D7300") : Color.parseColor("#558000");
     }
 
     public static boolean isLightTheme(Context ctx) {
-        String mode = Prefs.getDesignMode(ctx);
-        return Prefs.DESIGN_ORIG_LIGHT.equals(mode)
-                || Prefs.DESIGN_HOLO_LIGHT.equals(mode)
-                || Prefs.DESIGN_CLASSIC_LIGHT.equals(mode);
+        return Prefs.DESIGN_ORIG_LIGHT.equals(Prefs.getDesignMode(ctx));
     }
 
     @SuppressWarnings("deprecation")
     public static void styleOriginalAccentButton(Context ctx, Button btn) {
-        int borderColor = isLightTheme(ctx) ? Color.parseColor("#22262B") : Color.WHITE;
-        int strokePx = Math.max(2, dp(ctx, 1));
+        int borderColor = isLightTheme(ctx) ? Color.parseColor("#3E5C00") : TEGRA_GREEN_BORDER;
+        int strokePx = 1;
         float rad = 0f;
 
         GradientDrawable normal = new GradientDrawable(
@@ -150,20 +136,20 @@ public final class ThemeHelper {
         sld.addState(new int[]{}, normal);
 
         btn.setBackgroundDrawable(sld);
-        btn.setTextColor(Color.WHITE);
+        btn.setTextColor(Color.parseColor("#F4F6F4"));
         btn.setTypeface(null, Typeface.BOLD);
-        btn.setShadowLayer(1.5f, 0f, 1f, 0x88000000);
+        btn.setShadowLayer(1.0f, 0f, 1f, 0x66000000);
     }
 
     @SuppressWarnings("deprecation")
     public static void styleOriginalNeutralButton(Context ctx, Button btn) {
         boolean light = isLightTheme(ctx);
-        int top = light ? Color.parseColor("#ECEFEC") : Color.parseColor("#3B4148");
-        int bot = light ? Color.parseColor("#D0D5CE") : Color.parseColor("#23272C");
-        int topP = light ? Color.parseColor("#D0D5CE") : Color.parseColor("#23272C");
-        int botP = light ? Color.parseColor("#BAC0B8") : Color.parseColor("#181B1F");
-        int border = light ? Color.parseColor("#22262B") : Color.parseColor("#C8D0D8");
-        int strokePx = Math.max(2, dp(ctx, 1));
+        int top = light ? Color.parseColor("#F2F4F6") : Color.parseColor("#33383E");
+        int bot = light ? Color.parseColor("#DCE0E5") : Color.parseColor("#22262A");
+        int topP = light ? Color.parseColor("#D4D9DF") : Color.parseColor("#22262A");
+        int botP = light ? Color.parseColor("#C2C8D0") : Color.parseColor("#181B1E");
+        int border = light ? Color.parseColor("#B2B8C0") : Color.parseColor("#3E444B");
+        int strokePx = 1;
         float rad = 0f;
 
         GradientDrawable normal = new GradientDrawable(
@@ -181,9 +167,23 @@ public final class ThemeHelper {
         sld.addState(new int[]{}, normal);
 
         btn.setBackgroundDrawable(sld);
-        btn.setTextColor(light ? Color.parseColor("#1A1D1A") : Color.WHITE);
+        btn.setTextColor(light ? Color.parseColor("#1C2024") : Color.parseColor("#E4E7EA"));
         btn.setTypeface(null, Typeface.BOLD);
-        btn.setShadowLayer(light ? 0f : 1.2f, 0f, 1f, light ? 0 : 0x88000000);
+        btn.setShadowLayer(light ? 0f : 1.0f, 0f, 1f, light ? 0 : 0x66000000);
+    }
+
+    @SuppressWarnings("deprecation")
+    public static void styleTileCard(Context ctx, View card, boolean selected) {
+        if (selected) {
+            GradientDrawable sel = new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{TEGRA_GREEN_TOP, TEGRA_GREEN_BOT});
+            sel.setCornerRadius(0f);
+            sel.setStroke(1, TEGRA_GREEN_BORDER);
+            card.setBackgroundDrawable(sel);
+        } else {
+            styleOriginalRow(ctx, card);
+        }
     }
 
     public static int dp(Context ctx, int dp) {
@@ -202,6 +202,82 @@ public final class ThemeHelper {
         float minDp = Math.min(dm.widthPixels, dm.heightPixels) / dm.density;
         boolean land = ctx.getResources().getConfiguration().orientation
                 == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
-        return wDp >= 460f && (land || minDp >= 580f);
+        return wDp >= 560f && (land || minDp >= 580f);
+    }
+
+    public static void animateFadeIn(View v, int durationMs) {
+        if (v == null) return;
+        android.view.animation.AlphaAnimation anim = new android.view.animation.AlphaAnimation(0f, 1f);
+        anim.setDuration(durationMs);
+        anim.setInterpolator(new android.view.animation.DecelerateInterpolator());
+        v.startAnimation(anim);
+    }
+
+    public static void animateSlideUpFade(View v, int durationMs) {
+        if (v == null) return;
+        android.view.animation.AnimationSet set = new android.view.animation.AnimationSet(true);
+        set.setDuration(durationMs);
+        set.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+        set.addAnimation(new android.view.animation.TranslateAnimation(
+                android.view.animation.Animation.RELATIVE_TO_SELF, 0f,
+                android.view.animation.Animation.RELATIVE_TO_SELF, 0f,
+                android.view.animation.Animation.RELATIVE_TO_SELF, 0.08f,
+                android.view.animation.Animation.RELATIVE_TO_SELF, 0f));
+        set.addAnimation(new android.view.animation.AlphaAnimation(0f, 1f));
+        v.startAnimation(set);
+    }
+
+    public static void applyListAnimation(android.widget.AbsListView lv) {
+        if (lv == null) return;
+        android.view.animation.AnimationSet set = new android.view.animation.AnimationSet(true);
+        set.setDuration(220);
+        set.setInterpolator(new android.view.animation.DecelerateInterpolator(1.5f));
+        set.addAnimation(new android.view.animation.TranslateAnimation(
+                android.view.animation.Animation.RELATIVE_TO_SELF, 0f,
+                android.view.animation.Animation.RELATIVE_TO_SELF, 0f,
+                android.view.animation.Animation.RELATIVE_TO_SELF, 0.12f,
+                android.view.animation.Animation.RELATIVE_TO_SELF, 0f));
+        set.addAnimation(new android.view.animation.AlphaAnimation(0f, 1f));
+        android.view.animation.LayoutAnimationController lac =
+                new android.view.animation.LayoutAnimationController(set, 0.18f);
+        lv.setLayoutAnimation(lac);
+    }
+
+    public static void animateStaggeredChildren(android.view.ViewGroup vg, int startOffsetMs, int stepMs) {
+        if (vg == null) return;
+        for (int i = 0; i < vg.getChildCount(); i++) {
+            View child = vg.getChildAt(i);
+            android.view.animation.AnimationSet set = new android.view.animation.AnimationSet(true);
+            set.setStartOffset(startOffsetMs + i * stepMs);
+            set.setDuration(280);
+            set.setInterpolator(new android.view.animation.DecelerateInterpolator(1.7f));
+            set.setFillBefore(true);
+            set.addAnimation(new android.view.animation.TranslateAnimation(
+                    android.view.animation.Animation.RELATIVE_TO_SELF, 0f,
+                    android.view.animation.Animation.RELATIVE_TO_SELF, 0f,
+                    android.view.animation.Animation.RELATIVE_TO_SELF, 0.24f,
+                    android.view.animation.Animation.RELATIVE_TO_SELF, 0f));
+            set.addAnimation(new android.view.animation.AlphaAnimation(0f, 1f));
+            child.startAnimation(set);
+        }
+    }
+
+    public static void animateSlideFromLeft(android.view.ViewGroup vg, int stepMs) {
+        if (vg == null) return;
+        for (int i = 0; i < vg.getChildCount(); i++) {
+            View child = vg.getChildAt(i);
+            android.view.animation.AnimationSet set = new android.view.animation.AnimationSet(true);
+            set.setStartOffset(i * stepMs);
+            set.setDuration(260);
+            set.setInterpolator(new android.view.animation.DecelerateInterpolator(1.7f));
+            set.setFillBefore(true);
+            set.addAnimation(new android.view.animation.TranslateAnimation(
+                    android.view.animation.Animation.RELATIVE_TO_SELF, -0.14f,
+                    android.view.animation.Animation.RELATIVE_TO_SELF, 0f,
+                    android.view.animation.Animation.RELATIVE_TO_SELF, 0f,
+                    android.view.animation.Animation.RELATIVE_TO_SELF, 0f));
+            set.addAnimation(new android.view.animation.AlphaAnimation(0f, 1f));
+            child.startAnimation(set);
+        }
     }
 }

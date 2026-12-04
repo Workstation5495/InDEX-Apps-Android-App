@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.indexapps.client"
-    android:versionCode="260000"
-    android:versionName="26.0.0">
+    android:versionCode="260001"
+    android:versionName="26.0.1">
 
     <uses-sdk
         android:minSdkVersion="9"
@@ -26,10 +26,6 @@
             android:label="@string/app_name"
             android:launchMode="singleTop">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
@@ -43,6 +39,32 @@
                 <data android:scheme="https" android:host="play.google.com" android:pathPrefix="/store/apps/details" />
             </intent-filter>
         </activity>
+
+        <activity-alias
+            android:name="com.indexapps.store.MainLauncherDefault"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher"
+            android:label="@string/app_name"
+            android:targetActivity="com.indexapps.store.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name="com.indexapps.store.MainLauncherNewYear"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher_newyear"
+            android:label="@string/app_name"
+            android:targetActivity="com.indexapps.store.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <activity
             android:name="com.indexapps.store.InitActivity"
@@ -61,6 +83,16 @@
 
         <activity
             android:name="com.indexapps.store.AboutActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:label="@string/app_name" />
+
+        <activity
+            android:name="com.indexapps.store.DevActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:label="@string/app_name" />
+
+        <activity
+            android:name="com.indexapps.store.SortCategoriesActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:label="@string/app_name" />
 

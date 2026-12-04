@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -37,25 +38,27 @@ public class AboutActivity extends Activity {
             setTitle(Strings.aboutTitle(this));
         }
 
+        ImageView aboutIcon = (ImageView) findViewById(R.id.about_icon);
+        if (aboutIcon != null) aboutIcon.setImageResource(Prefs.getLauncherIconRes(this));
         TextView aboutTitle = (TextView) findViewById(R.id.about_title);
         aboutTitle.setText(Prefs.getCustomTitle(this));
         if (ThemeHelper.isOriginal(this)) aboutTitle.setTextColor(ThemeHelper.accentColor(this));
-        ((TextView) findViewById(R.id.about_version)).setText(Strings.t(this, "Версия 26.0.0", "Version 26.0.0"));
+        ((TextView) findViewById(R.id.about_version)).setText(Strings.t(this, "Версия 26.0.1", "Version 26.0.1"));
         ((TextView) findViewById(R.id.about_desc)).setText(Strings.t(this,
                 "InDEX Apps — удобный магазин игр и программ для Android 2.3 – 4.4.\n\n"
                         + "Что умеет приложение:\n"
                         + "• Быстрый каталог с поиском, сортировкой и вкладками (Все, Приложения, Игры).\n"
                         + "• Карточки программ с описанием, скриншотами, отзывами и оценками.\n"
                         + "• Фоновая загрузка и установка в одно нажатие, отслеживание обновлений.\n"
-                        + "• Фирменные темы InDEX Dark и InDEX Light, плюс классические режимы.\n"
-                        + "• Понятные настройки внешнего вида, аккаунта, уведомлений и кэша.",
+                        + "• Фирменные темы InDEX Dark и InDEX Light.\n"
+                        + "• Понятные настройки внешнего вида, аккаунта, InDEX Dev, уведомлений и кэша.",
                 "InDEX Apps — a clean, fast app store for Android 2.3 – 4.4.\n\n"
                         + "What's included:\n"
                         + "• Store catalog with instant search, sorting and tabs (All, Apps, Games).\n"
                         + "• App pages with descriptions, screenshots, user reviews and ratings.\n"
                         + "• Background downloads, one-tap install and update detection.\n"
-                        + "• Signature InDEX Dark & InDEX Light themes plus classic modes.\n"
-                        + "• Organized settings for appearance, account, notifications and storage."));
+                        + "• Signature InDEX Dark & InDEX Light themes.\n"
+                        + "• Organized settings for appearance, account, InDEX Dev, notifications and storage."));
         TextView linksHdr = (TextView) findViewById(R.id.about_links_header);
         linksHdr.setText(Strings.t(this, "Ссылки проекта", "Project Links"));
         if (ThemeHelper.isOriginal(this)) linksHdr.setTextColor(ThemeHelper.accentColor(this));
@@ -64,6 +67,7 @@ public class AboutActivity extends Activity {
                         + " (Android " + Build.VERSION.RELEASE + ")");
 
         Button tgBtn = (Button) findViewById(R.id.about_tg_btn);
+        tgBtn.setText(Strings.t(this, "Telegram проекта — @resonatesourse", "Project Telegram — @resonatesourse"));
         ThemeHelper.styleOriginalNeutralButton(this, tgBtn);
         tgBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -73,6 +77,7 @@ public class AboutActivity extends Activity {
         });
 
         Button ghBtn = (Button) findViewById(R.id.about_gh_btn);
+        ghBtn.setText(Strings.t(this, "Исходный код — GitHub", "Source Code — GitHub"));
         ThemeHelper.styleOriginalNeutralButton(this, ghBtn);
         ghBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -100,6 +105,10 @@ public class AboutActivity extends Activity {
                 openUrl(INSTANCE_TG_URL);
             }
         });
+        ThemeHelper.animateSlideUpFade(findViewById(android.R.id.content), 240);
+        if (aboutTitle.getParent() instanceof android.view.ViewGroup) {
+            ThemeHelper.animateSlideFromLeft((android.view.ViewGroup) aboutTitle.getParent(), 40);
+        }
     }
 
     @Override

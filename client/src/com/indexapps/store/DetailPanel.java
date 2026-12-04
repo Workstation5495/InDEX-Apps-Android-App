@@ -46,6 +46,19 @@ public class DetailPanel {
     private TextView statusText;
     private boolean relatedLoaded = false;
     private boolean moreByLoaded = false;
+    private android.app.Dialog fullscreenDialog;
+    private ApiClient.AppVersion selectedVersion;
+    private final ArrayList<ApiClient.AppVersion> availableVersions = new ArrayList<ApiClient.AppVersion>();
+
+    public void cleanup() {
+        mainHandler.removeCallbacksAndMessages(null);
+        try {
+            if (fullscreenDialog != null && fullscreenDialog.isShowing()) {
+                fullscreenDialog.dismiss();
+            }
+        } catch (Exception ignored) {}
+        fullscreenDialog = null;
+    }
 
     public DetailPanel(Activity act, View root, boolean inlineMode) {
         this.act = act;
@@ -116,14 +129,33 @@ public class DetailPanel {
         });
 
         refreshActionButtons();
+        ThemeHelper.animateSlideUpFade(root, 220);
+        selectedVersion = null;
+        availableVersions.clear();
+        ApiClient.AppVersion curVer = new ApiClient.AppVersion();
+        curVer.versionName = (item.versionName != null && item.versionName.length() > 0)
+                ? item.versionName : String.valueOf(item.versionCode);
+        curVer.versionCode = item.versionCode;
+        curVer.minSdk = item.minSdk;
+        curVer.isCurrent = true;
+        curVer.apkUrl = item.apkUrl;
+        ArrayList<ApiClient.AppVersion> initial = new ArrayList<ApiClient.AppVersion>();
+        initial.add(curVer);
+        bindVersionSpinner(initial);
         fetchFullDetails(item);
+        fetchVersions(item);
         fetchReviews(item);
+    }
+
+    private static String appKey(AppItem a) {
+        if (a == null) return "";
+        return (a.id != null && a.id.length() > 0) ? a.id : (a.packageName != null ? a.packageName : "");
     }
 
     public void onDownloadBroadcast(Intent intent) {
         if (app == null || intent == null) return;
         String id = intent.getStringExtra(DownloadService.EXTRA_APP_ID);
-        if (!idEquals(app.id, id)) return;
+        if (!idEquals(appKey(app), id)) return;
         int pct = intent.getIntExtra(DownloadService.EXTRA_PERCENT, 0);
         int state = intent.getIntExtra(DownloadService.EXTRA_STATE, 0);
         if (state == 0) {
@@ -131,6 +163,16 @@ public class DetailPanel {
             progressBar.setProgress(pct);
             mainBtn.setEnabled(false);
             mainBtn.setText(Strings.statusDownloading(act) + " " + pct + "%");
+            uninstallBtn.setVisibility(View.VISIBLE);
+            uninstallBtn.setEnabled(true);
+            uninstallBtn.setText(Strings.t(act, "Отмена", "Cancel"));
+            uninstallBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    DownloadService.cancelDownload(act, appKey(app));
+                    refreshActionButtons();
+                }
+            });
         } else if (state == 1) {
             progressBar.setVisibility(View.GONE);
             mainBtn.setEnabled(true);
@@ -505,6 +547,20 @@ public class DetailPanel {
     private void showWriteReviewDialog() {
         final AppItem target = app;
         if (target == null) return;
+        if (!Prefs.isLoggedIn(act)) {
+            Toast.makeText(act,
+                    Strings.t(act, "Войдите или создайте аккаунт, чтобы оставить отзыв", "Sign in or create an account to post a review"),
+                    Toast.LENGTH_SHORT).show();
+            AccountHelper.showAccountDialog(act, new Runnable() {
+                @Override
+                public void run() {
+                    if (!act.isFinishing() && app == target && Prefs.isLoggedIn(act)) {
+                        showWriteReviewDialog();
+                    }
+                }
+            });
+            return;
+        }
         LinearLayout wrap = new LinearLayout(act);
         wrap.setOrientation(LinearLayout.VERTICAL);
         int p = ThemeHelper.dp(act, 16);
@@ -675,8 +731,97 @@ public class DetailPanel {
         }).start();
     }
 
+    private void fetchVersions(final AppItem target) {
+        final String baseUrl = Prefs.getServerUrl(act);
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final ArrayList<ApiClient.AppVersion> fetched = ApiClient.fetchAppVersions(
+                        act, baseUrl, target.packageName, target.versionName, target.versionCode);
+                mainHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (act.isFinishing() || app != target) return;
+                        ArrayList<ApiClient.AppVersion> filtered = new ArrayList<ApiClient.AppVersion>();
+                        for (ApiClient.AppVersion v : fetched) {
+                            if (v.minSdk <= android.os.Build.VERSION.SDK_INT) {
+                                filtered.add(v);
+                            }
+                        }
+                        if (filtered.isEmpty()) filtered.addAll(fetched);
+                        if (!filtered.isEmpty()) {
+                            bindVersionSpinner(filtered);
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void bindVersionSpinner(ArrayList<ApiClient.AppVersion> list) {
+        availableVersions.clear();
+        availableVersions.addAll(list);
+        if (availableVersions.isEmpty()) return;
+
+        View verRow = root.findViewById(R.id.detail_version_row);
+        TextView verLabel = (TextView) root.findViewById(R.id.detail_version_label);
+        android.widget.Spinner verSpinner = (android.widget.Spinner) root.findViewById(R.id.detail_version_spinner);
+        if (verRow == null || verSpinner == null) return;
+
+        if (ThemeHelper.isOriginal(act)) {
+            ThemeHelper.styleOriginalRow(act, verRow);
+            int pad = ThemeHelper.dp(act, 8);
+            verRow.setPadding(pad, ThemeHelper.dp(act, 4), pad, ThemeHelper.dp(act, 4));
+        }
+        if (verLabel != null) {
+            verLabel.setText(Strings.t(act, "Версия:", "Version:"));
+            verLabel.setTextColor(ThemeHelper.isOriginal(act) ? ThemeHelper.accentColor(act)
+                    : (ThemeHelper.isLightTheme(act) ? 0xFF1A1D1A : 0xFFFFFFFF));
+        }
+        final int textCol = ThemeHelper.isLightTheme(act) ? 0xFF1A1D1A : 0xFFFFFFFF;
+        String[] labels = new String[availableVersions.size()];
+        for (int i = 0; i < availableVersions.size(); i++) {
+            ApiClient.AppVersion v = availableVersions.get(i);
+            StringBuilder sb = new StringBuilder();
+            sb.append("v").append(v.versionName);
+            if (v.isCurrent) sb.append(Strings.t(act, " (актуальная)", " (latest)"));
+            if (v.minSdk > 0) sb.append(" • Android ").append(AppItem.sdkToAndroidVersion(v.minSdk)).append("+");
+            labels[i] = sb.toString();
+        }
+        android.widget.ArrayAdapter<String> spAd = new android.widget.ArrayAdapter<String>(
+                act, android.R.layout.simple_spinner_item, labels) {
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                View v = super.getView(position, convertView, parent);
+                if (v instanceof TextView) ((TextView) v).setTextColor(textCol);
+                return v;
+            }
+        };
+        spAd.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        verSpinner.setAdapter(spAd);
+        selectedVersion = availableVersions.get(0);
+        verSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
+                if (position >= 0 && position < availableVersions.size()) {
+                    selectedVersion = availableVersions.get(position);
+                    refreshActionButtons();
+                }
+            }
+            @Override
+            public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+        });
+        verRow.setVisibility(View.VISIBLE);
+    }
+
     private void showFullscreenScreenshot(String url) {
+        try {
+            if (fullscreenDialog != null && fullscreenDialog.isShowing()) {
+                fullscreenDialog.dismiss();
+            }
+        } catch (Exception ignored) {}
         final android.app.Dialog dlg = new android.app.Dialog(act, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        fullscreenDialog = dlg;
         ImageView full = new ImageView(act);
         full.setScaleType(ImageView.ScaleType.FIT_CENTER);
         full.setLayoutParams(new ViewGroup.LayoutParams(
@@ -689,14 +834,42 @@ public class DetailPanel {
             }
         });
         dlg.setContentView(full);
-        dlg.show();
+        if (!act.isFinishing()) {
+            dlg.show();
+        }
+    }
+
+    private AppItem buildDownloadTarget() {
+        if (selectedVersion == null) return app;
+        AppItem dlTarget = new AppItem();
+        dlTarget.id = app.id;
+        dlTarget.packageName = app.packageName;
+        dlTarget.name = app.name;
+        dlTarget.developer = app.developer;
+        dlTarget.versionName = selectedVersion.versionName;
+        dlTarget.versionCode = selectedVersion.versionCode;
+        dlTarget.minSdk = selectedVersion.minSdk;
+        dlTarget.sizeBytes = app.sizeBytes;
+        dlTarget.iconUrl = app.iconUrl;
+        dlTarget.abi = app.abi;
+        if (selectedVersion.isCurrent) {
+            dlTarget.sha256 = app.sha256;
+        }
+        if (selectedVersion.apkUrl != null && selectedVersion.apkUrl.length() > 0) {
+            dlTarget.apkUrl = selectedVersion.apkUrl;
+        } else if (selectedVersion.isCurrent && app.apkUrl != null && app.apkUrl.length() > 0) {
+            dlTarget.apkUrl = app.apkUrl;
+        } else {
+            dlTarget.apkUrl = "";
+        }
+        return dlTarget;
     }
 
     private void startDownloadChecked() {
         if (Prefs.isWifiOnly(act)) {
             ConnectivityManager cm = (ConnectivityManager) act.getSystemService(Activity.CONNECTIVITY_SERVICE);
             NetworkInfo ni = cm != null ? cm.getActiveNetworkInfo() : null;
-            if (ni == null || ni.getType() != ConnectivityManager.TYPE_WIFI) {
+            if (ni == null || !ni.isConnected() || ni.getType() != ConnectivityManager.TYPE_WIFI) {
                 Dialogs.showInfo(act,
                         Strings.t(act, "Ограничение загрузки", "Download Restriction"),
                         Strings.t(act, "Загрузка разрешена только по Wi-Fi.\nВы можете изменить это в настройках.",
@@ -704,47 +877,84 @@ public class DetailPanel {
                 return;
             }
         }
-        DownloadService.startDownload(act, app);
+        DownloadService.startDownload(act, buildDownloadTarget());
         refreshActionButtons();
     }
 
     public void refreshActionButtons() {
         if (app == null) return;
-        Integer pct = DownloadService.getProgress(app.id);
+        final String key = appKey(app);
+        Integer pct = DownloadService.getProgress(key);
         if (pct != null) {
             progressBar.setVisibility(View.VISIBLE);
             progressBar.setProgress(pct);
             mainBtn.setEnabled(false);
             mainBtn.setText(Strings.statusDownloading(act) + " " + pct + "%");
             uninstallBtn.setVisibility(View.VISIBLE);
+            uninstallBtn.setEnabled(true);
             uninstallBtn.setText(Strings.t(act, "Отмена", "Cancel"));
             uninstallBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    DownloadService.cancelDownload(act, app.id);
+                    DownloadService.cancelDownload(act, key);
                     refreshActionButtons();
                 }
             });
             return;
         }
         uninstallBtn.setText(Strings.btnUninstall(act));
+        uninstallBtn.setEnabled(true);
 
         progressBar.setVisibility(View.GONE);
         mainBtn.setEnabled(true);
 
-        boolean compat = PackageHelper.isCompatible(app);
+        boolean altVersionSelected = selectedVersion != null
+                && !selectedVersion.isCurrent
+                && selectedVersion.versionName != null
+                && !selectedVersion.versionName.equals(app.versionName);
+        AppItem effectiveApp = altVersionSelected ? buildDownloadTarget() : app;
+        boolean compat = PackageHelper.isCompatible(effectiveApp);
+        boolean light = ThemeHelper.isLightTheme(act);
         if (!compat) {
-            statusText.setTextColor(0xFFFF4444);
-            statusText.setText(Strings.statusIncompatible(act) + AppItem.sdkToAndroidVersion(app.minSdk) + "+)");
+            statusText.setTextColor(light ? 0xFFB83232 : 0xFFCC4444);
+            statusText.setText(Strings.statusIncompatible(act) + AppItem.sdkToAndroidVersion(effectiveApp.minSdk) + "+)");
         } else {
-            statusText.setTextColor(0xFF99CC00);
+            statusText.setTextColor(light ? 0xFF4D7500 : 0xFF7FA82A);
             statusText.setText(Strings.t(act, "Совместимо с вашим устройством", "Compatible with your device"));
         }
 
         int status = PackageHelper.getInstallStatus(act, app);
-        final File cachedApk = DownloadService.getTargetFile(app);
+        final File cachedApk = DownloadService.getTargetFile(effectiveApp);
 
-        if (status == PackageHelper.STATUS_INSTALLED) {
+        if (altVersionSelected) {
+            ThemeHelper.styleOriginalAccentButton(act, mainBtn);
+            uninstallBtn.setVisibility(status != PackageHelper.STATUS_NOT_INSTALLED ? View.VISIBLE : View.GONE);
+            if (status != PackageHelper.STATUS_NOT_INSTALLED) {
+                uninstallBtn.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        PackageHelper.uninstallApp(act, app.packageName);
+                    }
+                });
+            }
+            if (cachedApk.exists() && cachedApk.length() > 0) {
+                mainBtn.setText(Strings.btnInstall(act) + " v" + selectedVersion.versionName);
+                mainBtn.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        PackageHelper.installApk(act, cachedApk);
+                    }
+                });
+            } else {
+                mainBtn.setText(Strings.btnDownload(act) + " v" + selectedVersion.versionName);
+                mainBtn.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        startDownloadChecked();
+                    }
+                });
+            }
+        } else if (status == PackageHelper.STATUS_INSTALLED) {
             ThemeHelper.styleOriginalNeutralButton(act, mainBtn);
             uninstallBtn.setVisibility(View.VISIBLE);
             uninstallBtn.setOnClickListener(new View.OnClickListener() {

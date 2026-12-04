@@ -26,19 +26,39 @@ public class SyncReceiver extends BroadcastReceiver {
     }
 
     public static void schedule(Context ctx) {
+        schedule(ctx, false);
+    }
+
+    public static void schedule(Context ctx, boolean forceReset) {
+        if (ctx == null) return;
         AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
         Intent i = new Intent(ctx, SyncReceiver.class);
         i.setAction(ACTION_BG_SYNC);
-        PendingIntent pi = PendingIntent.getBroadcast(ctx, 777, i, PendingIntent.FLAG_UPDATE_CURRENT);
 
+        if (!Prefs.isBgSyncEnabled(ctx)) {
+            PendingIntent cancelPi = PendingIntent.getBroadcast(ctx, 777, i, PendingIntent.FLAG_UPDATE_CURRENT);
+            am.cancel(cancelPi);
+            cancelPi.cancel();
+            return;
+        }
+
+        if (!forceReset) {
+            PendingIntent existing = PendingIntent.getBroadcast(ctx, 777, i, PendingIntent.FLAG_NO_CREATE);
+            if (existing != null) {
+                return;
+            }
+        }
+
+        PendingIntent pi = PendingIntent.getBroadcast(ctx, 777, i, PendingIntent.FLAG_UPDATE_CURRENT);
         am.cancel(pi);
-        if (!Prefs.isBgSyncEnabled(ctx)) return;
 
         int hours = Prefs.getBgSyncIntervalHours(ctx);
-        if (hours < 1) hours = 4;
+        if (hours <= 0) return;
         long intervalMs = hours * 3600L * 1000L;
-        long triggerAt = SystemClock.elapsedRealtime() + intervalMs;
+        long firstDelayMs = Math.min(intervalMs, 15L * 60L * 1000L);
+        long triggerAt = SystemClock.elapsedRealtime() + firstDelayMs;
 
-        am.setInexactRepeating(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, intervalMs, pi);
+        am.setRepeating(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, intervalMs, pi);
     }
 }

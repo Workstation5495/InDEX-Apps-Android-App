@@ -4,25 +4,29 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
+import android.os.Handler;
+import android.os.Looper;
 import android.widget.Toast;
+import java.lang.ref.WeakReference;
 
 /**
  * Unified native AlertDialog error & info presenter (Android 2.3 - 4.4).
  * Replaces transient error Toasts with readable, actionable dialogs.
  */
 public final class Dialogs {
-    private static AlertDialog lastErrorDialog;
+    private static WeakReference<AlertDialog> lastErrorDialogRef;
 
     private Dialogs() {}
 
     private static void dismissPrevious() {
         try {
-            if (lastErrorDialog != null && lastErrorDialog.isShowing()) {
-                lastErrorDialog.dismiss();
+            AlertDialog prev = lastErrorDialogRef != null ? lastErrorDialogRef.get() : null;
+            if (prev != null && prev.isShowing()) {
+                prev.dismiss();
             }
         } catch (Exception ignored) {
         } finally {
-            lastErrorDialog = null;
+            lastErrorDialogRef = null;
         }
     }
 
@@ -42,8 +46,15 @@ public final class Dialogs {
         String safeMsg = (message != null && message.length() > 0)
                 ? message : Strings.t(ctx, "Произошла неизвестная ошибка.", "An unknown error occurred.");
 
-        if (!(ctx instanceof Activity)) {
-            Toast.makeText(ctx, safeTitle + ": " + safeMsg, Toast.LENGTH_LONG).show();
+        if (!(ctx instanceof Activity) || Looper.myLooper() != Looper.getMainLooper()) {
+            final Context appCtx = ctx.getApplicationContext();
+            final String text = safeTitle + ": " + safeMsg;
+            new Handler(Looper.getMainLooper()).post(new Runnable() {
+                @Override
+                public void run() {
+                    Toast.makeText(appCtx, text, Toast.LENGTH_LONG).show();
+                }
+            });
             return;
         }
         Activity act = (Activity) ctx;
@@ -77,7 +88,7 @@ public final class Dialogs {
                 });
             }
 
-            lastErrorDialog = b.show();
+            lastErrorDialogRef = new WeakReference<AlertDialog>(b.show());
         } catch (Exception ignored) {}
     }
 

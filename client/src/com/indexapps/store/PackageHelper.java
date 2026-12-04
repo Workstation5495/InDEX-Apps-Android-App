@@ -33,20 +33,30 @@ public final class PackageHelper {
         }
     }
 
-    public static int getInstalledCount(Context ctx) {
-        try {
-            return ctx.getPackageManager().getInstalledPackages(0).size();
-        } catch (Exception e) {
-            return 0;
-        }
-    }
-
     public static boolean isCompatible(AppItem item) {
+        if (item == null) return false;
         if (item.minSdk > Build.VERSION.SDK_INT) return false;
         if (item.abi != null && item.abi.length() > 0 && !"universal".equalsIgnoreCase(item.abi)) {
-            String devAbi = Build.CPU_ABI != null ? Build.CPU_ABI.toLowerCase() : "";
-            String appAbi = item.abi.toLowerCase();
-            if (!appAbi.contains(devAbi) && !("armeabi-v7a".equals(devAbi) && appAbi.contains("armeabi"))) {
+            String devAbi = Build.CPU_ABI != null ? Build.CPU_ABI.toLowerCase(java.util.Locale.US) : "";
+            String devAbi2 = Build.CPU_ABI2 != null ? Build.CPU_ABI2.toLowerCase(java.util.Locale.US) : "";
+            String[] tokens = item.abi.toLowerCase(java.util.Locale.US).split("[,;\\s]+");
+            boolean matched = false;
+            for (String tok : tokens) {
+                if (tok.length() == 0) continue;
+                if ("universal".equals(tok) || "all".equals(tok) || "noarch".equals(tok)) {
+                    matched = true;
+                    break;
+                }
+                if (tok.equals(devAbi) || tok.equals(devAbi2)) {
+                    matched = true;
+                    break;
+                }
+                if ("armeabi".equals(tok) && ("armeabi-v7a".equals(devAbi) || "armeabi-v7a".equals(devAbi2))) {
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched) {
                 return false;
             }
         }

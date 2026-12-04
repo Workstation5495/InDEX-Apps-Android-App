@@ -11,9 +11,11 @@ import android.graphics.BitmapFactory;
 import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Periodic background service that checks the catalog and displays
@@ -22,49 +24,109 @@ import java.net.URL;
 public class SyncService extends Service {
     public static final String EXTRA_MANUAL = "extra_manual";
     public static final int NOTIF_RECOMMENDATION_ID = 901;
+    private final AtomicInteger activeTasks = new AtomicInteger(0);
+    private final AtomicInteger latestStartId = new AtomicInteger(0);
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        final int sid = startId;
+        latestStartId.set(startId);
         final boolean manual = intent != null && intent.getBooleanExtra(EXTRA_MANUAL, false);
         Log.i("InDEXApps", "SyncService onStartCommand manual=" + manual + " bg=" + Prefs.isBgSyncEnabled(this));
         if (!manual && !Prefs.isBgSyncEnabled(this)) {
-            stopSelf(sid);
+            if (activeTasks.get() <= 0) stopSelf(latestStartId.get());
             return START_NOT_STICKY;
         }
+        activeTasks.incrementAndGet();
         new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
-                    String serverUrl = Prefs.getServerUrl(SyncService.this);
-                    ApiClient.CatalogResult cat = FdfeClient.fetchCatalog(SyncService.this, serverUrl);
+                    final String serverUrl = Prefs.getServerUrl(SyncService.this);
+                    final CatalogCache.Entry cached = CatalogCache.get(SyncService.this, serverUrl + "|catalog");
+                    ApiClient.CatalogResult cat = null;
+                    if (!manual && cached != null && cached.isFresh()) {
+                        cat = cached.data;
+                    } else {
+                        final java.util.concurrent.atomic.AtomicReference<ApiClient.CatalogResult> netHolder =
+                                new java.util.concurrent.atomic.AtomicReference<ApiClient.CatalogResult>(null);
+                        Thread fetchThread = new Thread(new Runnable() {
+                            @Override
+                            public void run() {
+                                try {
+                                    ApiClient.CatalogResult res = FdfeClient.fetchCatalog(SyncService.this, serverUrl);
+                                    CatalogCache.put(SyncService.this, serverUrl + "|catalog", res);
+                                    netHolder.set(res);
+                                } catch (Throwable netErr) {
+                                    Log.w("InDEXApps", "SyncService network fetch failed", netErr);
+                                }
+                            }
+                        });
+                        fetchThread.start();
+                        try {
+                            fetchThread.join(manual ? 5000L : 10000L);
+                        } catch (InterruptedException ignored) {}
+                        cat = netHolder.get();
+                        if (cat == null && cached != null) {
+                            cat = cached.data;
+                        }
+                    }
+                    if (cat == null || cat.apps.isEmpty()) {
+                        return;
+                    }
+                    java.util.List<AppItem> updates = new java.util.ArrayList<AppItem>();
                     java.util.List<AppItem> compat = new java.util.ArrayList<AppItem>();
                     for (AppItem a : cat.apps) {
-                        if (PackageHelper.isCompatible(a)
-                                && PackageHelper.getInstallStatus(SyncService.this, a) == PackageHelper.STATUS_NOT_INSTALLED) {
+                        if (!PackageHelper.isCompatible(a)) continue;
+                        int st = PackageHelper.getInstallStatus(SyncService.this, a);
+                        if (st == PackageHelper.STATUS_UPDATE_AVAILABLE) {
+                            updates.add(a);
+                        } else if (st == PackageHelper.STATUS_NOT_INSTALLED) {
                             compat.add(a);
                         }
                     }
-                    Log.i("InDEXApps", "SyncService fetched=" + cat.apps.size() + " compat=" + compat.size());
-                    if (!compat.isEmpty()) {
-                        AppItem chosen = compat.get(new java.util.Random().nextInt(compat.size()));
+                    Log.i("InDEXApps", "SyncService fetched=" + cat.apps.size() + " updates=" + updates.size() + " compat=" + compat.size());
+                    if (!updates.isEmpty()) {
+                        AppItem chosen = updates.get(0);
+                        ApiClient.Recommendation rec = new ApiClient.Recommendation();
+                        rec.appId = (chosen.id != null && chosen.id.length() > 0) ? chosen.id : chosen.packageName;
+                        rec.iconUrl = chosen.iconUrl;
+                        if (Strings.isRu(SyncService.this)) {
+                            rec.title = "Доступно обновление: " + chosen.name;
+                            rec.message = "Версия " + chosen.versionName + " — нажмите для обновления";
+                        } else {
+                            rec.title = "Update available: " + chosen.name;
+                            rec.message = "Version " + chosen.versionName + " — tap to update";
+                        }
+                        Bitmap thumb = (Build.VERSION.SDK_INT >= 11) ? fetchThumbnail(rec.iconUrl) : null;
+                        showRecommendation(rec, thumb);
+                    } else if (!compat.isEmpty()) {
+                        String lastPkg = Prefs.getLastRecommendedApp(SyncService.this);
+                        java.util.List<AppItem> pool = new java.util.ArrayList<AppItem>();
+                        for (AppItem c : compat) {
+                            if (c.packageName != null && !c.packageName.equals(lastPkg)) pool.add(c);
+                        }
+                        if (pool.isEmpty()) pool.addAll(compat);
+                        AppItem chosen = pool.get(new java.util.Random().nextInt(pool.size()));
+                        Prefs.setLastRecommendedApp(SyncService.this, chosen.packageName);
                         ApiClient.Recommendation rec = new ApiClient.Recommendation();
                         rec.appId = (chosen.id != null && chosen.id.length() > 0) ? chosen.id : chosen.packageName;
                         rec.iconUrl = chosen.iconUrl;
                         if (Strings.isRu(SyncService.this)) {
                             rec.title = "Рекомендуем: " + chosen.name;
-                            rec.message = "Доступно в каталоге — нажмите для просмотра";
+                            rec.message = "Совместимо с устройством — нажмите для просмотра";
                         } else {
                             rec.title = "Recommended: " + chosen.name;
-                            rec.message = "Available in catalog — tap to view";
+                            rec.message = "Compatible with your device — tap to view";
                         }
-                        Bitmap thumb = fetchThumbnail(rec.iconUrl);
+                        Bitmap thumb = (Build.VERSION.SDK_INT >= 11) ? fetchThumbnail(rec.iconUrl) : null;
                         showRecommendation(rec, thumb);
                     }
-                } catch (Exception e) {
+                } catch (Throwable e) {
                     Log.e("InDEXApps", "SyncService failed", e);
                 } finally {
-                    stopSelf(sid);
+                    if (activeTasks.decrementAndGet() <= 0) {
+                        stopSelf(latestStartId.get());
+                    }
                 }
             }
         }).start();
@@ -104,16 +166,39 @@ public class SyncService extends Service {
                 break;
             }
             if (conn != null && code >= 200 && code < 300) {
-                InputStream is = conn.getInputStream();
-                Bitmap raw = BitmapFactory.decodeStream(is);
-                is.close();
-                if (raw != null) {
-                    Bitmap scaled = Bitmap.createScaledBitmap(raw, 96, 96, true);
-                    if (scaled != raw) raw.recycle();
-                    return scaled;
+                InputStream is = null;
+                try {
+                    is = conn.getInputStream();
+                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                    byte[] buf = new byte[4096];
+                    int n;
+                    int totalRead = 0;
+                    while ((n = is.read(buf)) != -1) {
+                        totalRead += n;
+                        if (totalRead > 2 * 1024 * 1024) break;
+                        baos.write(buf, 0, n);
+                    }
+                    byte[] data = baos.toByteArray();
+                    BitmapFactory.Options bounds = new BitmapFactory.Options();
+                    bounds.inJustDecodeBounds = true;
+                    BitmapFactory.decodeByteArray(data, 0, data.length, bounds);
+                    int sample = 1;
+                    while (bounds.outWidth / sample > 192 || bounds.outHeight / sample > 192) {
+                        sample *= 2;
+                    }
+                    BitmapFactory.Options opts = new BitmapFactory.Options();
+                    opts.inSampleSize = sample;
+                    Bitmap raw = BitmapFactory.decodeByteArray(data, 0, data.length, opts);
+                    if (raw != null) {
+                        Bitmap scaled = Bitmap.createScaledBitmap(raw, 96, 96, true);
+                        if (scaled != raw) raw.recycle();
+                        return scaled;
+                    }
+                } finally {
+                    if (is != null) try { is.close(); } catch (Exception ignored) {}
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Throwable ignored) {
         } finally {
             if (conn != null) conn.disconnect();
         }
@@ -121,16 +206,7 @@ public class SyncService extends Service {
     }
 
     private Bitmap loadFallbackThumb() {
-        InputStream ais = null;
-        try {
-            ais = getAssets().open("icons/ic_notify_thumb.png");
-            Bitmap thumb = BitmapFactory.decodeStream(ais);
-            if (thumb != null) return thumb;
-        } catch (Throwable ignored) {
-        } finally {
-            if (ais != null) try { ais.close(); } catch (Throwable ignored2) {}
-        }
-        return BitmapFactory.decodeResource(getResources(), R.drawable.ic_launcher);
+        return BitmapFactory.decodeResource(getResources(), Prefs.getLauncherIconRes(this));
     }
 
     @SuppressWarnings("deprecation")

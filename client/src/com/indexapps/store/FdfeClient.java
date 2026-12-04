@@ -76,6 +76,18 @@ public final class FdfeClient {
         if (e == null) {
             return ctx != null ? Strings.t(ctx, "Неизвестная ошибка", "Unknown error") : "Unknown error";
         }
+        Throwable root = e;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        if (root != e && (root instanceof UnknownHostException
+                || root instanceof SocketTimeoutException
+                || root instanceof ConnectException
+                || root instanceof SSLException
+                || root instanceof InvalidProtocolBufferMicroException
+                || root instanceof EOFException)) {
+            e = root;
+        }
         String msg = e.getMessage();
         if (e instanceof UnknownHostException) {
             return ctx != null
@@ -84,12 +96,12 @@ public final class FdfeClient {
         }
         if (e instanceof SocketTimeoutException) {
             return ctx != null
-                    ? Strings.t(ctx, "Превышено время ожидания ответа сервера.", "Server timed out.")
+                    ? Strings.t(ctx, "Сервер не ответил вовремя (таймаут соединения).", "Server timed out.")
                     : "Connection timeout";
         }
         if (e instanceof ConnectException) {
             return ctx != null
-                    ? Strings.t(ctx, "Не удалось подключиться к серверу.", "Could not connect to server.")
+                    ? Strings.t(ctx, "Не удалось подключиться к серверу (соединение отклонено).", "Could not connect to server (connection refused).")
                     : "Connection refused";
         }
         if (e instanceof MalformedURLException) {
@@ -102,10 +114,30 @@ public final class FdfeClient {
                     ? Strings.t(ctx, "Ошибка защищённого соединения (SSL).", "SSL connection error.")
                     : "SSL error";
         }
+        if (e instanceof java.util.zip.ZipException) {
+            return ctx != null
+                    ? Strings.t(ctx, "Ошибка распаковки ответа сервера (GZIP).", "Server GZIP decompression error.")
+                    : "GZIP error";
+        }
         if (e instanceof InvalidProtocolBufferMicroException || e instanceof EOFException) {
             return ctx != null
                     ? Strings.t(ctx, "Сервер вернул некорректный ответ FDFE.", "Invalid FDFE response from server.")
                     : "Invalid protobuf response";
+        }
+        if (e instanceof org.json.JSONException) {
+            return ctx != null
+                    ? Strings.t(ctx, "Сервер вернул некорректный JSON.", "Invalid JSON response from server.")
+                    : "Invalid JSON response";
+        }
+        if (e instanceof java.io.FileNotFoundException) {
+            return ctx != null
+                    ? Strings.t(ctx, "Файл или ресурс не найден (404).", "File or resource not found (404).")
+                    : "File not found";
+        }
+        if (e instanceof SecurityException) {
+            return ctx != null
+                    ? Strings.t(ctx, "Недостаточно прав доступа.", "Permission denied.")
+                    : "Permission denied";
         }
         if (msg != null) {
             if (msg.contains("HTTP 404")) {
@@ -165,7 +197,14 @@ public final class FdfeClient {
 
         result.homeSectionUrl = appsLandingUrl;
         result.libraryUrl = libraryUrl;
-        if (result.bannerItems.isEmpty() && result.bannerUrls.isEmpty()) {
+        if (!notEmpty(result.gamesSectionUrl) && baseUrl != null && baseUrl.contains("oldmarket.xyz")) {
+            result.gamesSectionUrl = "list?sec=games";
+        }
+        if (!notEmpty(result.appsSectionUrl) && baseUrl != null && baseUrl.contains("oldmarket.xyz")) {
+            result.appsSectionUrl = "list?sec=apps";
+        }
+        if (result.bannerItems.isEmpty() && result.bannerUrls.isEmpty()
+                && (baseUrl == null || !baseUrl.contains("oldmarket.xyz"))) {
             fetchFallbackJsonBanners(baseUrl, result);
         }
         return result;
@@ -193,6 +232,8 @@ public final class FdfeClient {
                 Browse.BrowseResponse br = p.getBrowseResponse();
                 for (Browse.BrowseLink link : br.getCategoryList()) {
                     if (notEmpty(link.getDataUrl()) && notEmpty(link.getName())) {
+                        String lowUrl = link.getDataUrl().toLowerCase(Locale.US);
+                        if (lowUrl.contains("cat=notworked") || lowUrl.contains("cat=not_worked")) continue;
                         catMap.put(link.getDataUrl(), new ApiClient.ServerCategory(link.getName(), link.getDataUrl()));
                     }
                 }
@@ -217,16 +258,22 @@ public final class FdfeClient {
                 if (notEmpty(br.getContentsUrl())) {
                     collectFromSingleUrl(ctx, baseUrl, br.getContentsUrl(), mainApps, tabMap, bannerMap, nextHolder, sectionHolder, false);
                 }
+                boolean promoJoined = false;
                 if (promoThread != null) {
-                    try { promoThread.join(); } catch (InterruptedException ignored) {}
-                    Map<String, ApiClient.BannerItem> merged = new LinkedHashMap<String, ApiClient.BannerItem>(promoBanners);
-                    for (Map.Entry<String, ApiClient.BannerItem> en : bannerMap.entrySet()) {
-                        if (!merged.containsKey(en.getKey())) merged.put(en.getKey(), en.getValue());
+                    try {
+                        promoThread.join();
+                        promoJoined = true;
+                    } catch (InterruptedException ignored) {}
+                    if (promoJoined) {
+                        Map<String, ApiClient.BannerItem> merged = new LinkedHashMap<String, ApiClient.BannerItem>(promoBanners);
+                        for (Map.Entry<String, ApiClient.BannerItem> en : bannerMap.entrySet()) {
+                            if (!merged.containsKey(en.getKey())) merged.put(en.getKey(), en.getValue());
+                        }
+                        bannerMap.clear();
+                        bannerMap.putAll(merged);
+                        if (!notEmpty(sectionHolder[0]) && notEmpty(promoSections[0])) sectionHolder[0] = promoSections[0];
+                        if (!notEmpty(sectionHolder[1]) && notEmpty(promoSections[1])) sectionHolder[1] = promoSections[1];
                     }
-                    bannerMap.clear();
-                    bannerMap.putAll(merged);
-                    if (!notEmpty(sectionHolder[0]) && notEmpty(promoSections[0])) sectionHolder[0] = promoSections[0];
-                    if (!notEmpty(sectionHolder[1]) && notEmpty(promoSections[1])) sectionHolder[1] = promoSections[1];
                 }
 
                 // If contentsUrl returned FDFE sorting tabs (e.g. list?sec=apps&tabs=1) with 0 inline apps,
@@ -258,7 +305,7 @@ public final class FdfeClient {
                     } catch (Exception ignored) {}
                 }
 
-                if (mainApps.isEmpty() && !promoApps.isEmpty()) {
+                if (mainApps.isEmpty() && promoJoined && !promoApps.isEmpty()) {
                     mainApps.putAll(promoApps);
                 }
                 if (mainApps.isEmpty() && !catMap.isEmpty() && depth < 1) {
@@ -348,7 +395,7 @@ public final class FdfeClient {
     private static void fetchFallbackJsonBanners(String baseUrl, ApiClient.CatalogResult result) {
         HttpURLConnection conn = null;
         try {
-            conn = (HttpURLConnection) new URL(joinUrl(baseUrl, "api/catalog.json")).openConnection();
+            conn = (HttpURLConnection) new URL(ApiClient.apiRoot(baseUrl) + "/api/catalog.json").openConnection();
             conn.setConnectTimeout(2000);
             conn.setReadTimeout(2000);
             if (conn.getResponseCode() == 200) {
@@ -539,12 +586,22 @@ public final class FdfeClient {
 
     public static ArrayList<ReviewItem> submitReview(Context ctx, String baseUrl, String packageName,
                                                      String title, String content, int rating) throws Exception {
+        String author = (ctx != null && Prefs.getAccountName(ctx).length() > 0)
+                ? Prefs.getAccountName(ctx) : "";
         String body = "doc=" + URLEncoder.encode(packageName, "UTF-8")
                 + "&title=" + URLEncoder.encode(title != null ? title : "", "UTF-8")
                 + "&content=" + URLEncoder.encode(content != null ? content : "", "UTF-8")
-                + "&rating=" + rating;
-        Response.ResponseWrapper wrap = postFormProto(ctx, joinUrl(baseUrl, "addReview"), body);
-        return parseReviewList(wrap);
+                + "&rating=" + rating
+                + (author.length() > 0 ? ("&author=" + URLEncoder.encode(author, "UTF-8")) : "");
+        try {
+            Response.ResponseWrapper wrap = postFormProto(ctx, joinUrl(baseUrl, "addReview"), body);
+            return parseReviewList(wrap);
+        } catch (Exception fdfeErr) {
+            if (ApiClient.submitJsonReview(ctx, baseUrl, packageName, title, content, rating)) {
+                return fetchReviews(ctx, baseUrl, packageName);
+            }
+            throw fdfeErr;
+        }
     }
 
     private static ArrayList<ReviewItem> parseReviewList(Response.ResponseWrapper wrap) {
@@ -674,7 +731,7 @@ public final class FdfeClient {
                     if (sectionHolder != null) {
                         if (!notEmpty(sectionHolder[1]) && (lowUrl.contains("cat=games") || lowUrl.contains("sec=games") || lowId.contains("games"))) {
                             sectionHolder[1] = bUrl;
-                        } else if (!notEmpty(sectionHolder[0]) && (lowUrl.contains("cat=apps") || lowUrl.contains("cat=application"))) {
+                        } else if (!notEmpty(sectionHolder[0]) && (lowUrl.contains("cat=apps") || lowUrl.contains("sec=apps") || lowUrl.contains("cat=application"))) {
                             sectionHolder[0] = bUrl;
                         }
                     }
@@ -886,10 +943,23 @@ public final class FdfeClient {
             String c = cats.get(0);
             item.rawCategory = c;
             String up = c != null ? c.toUpperCase(Locale.US) : "";
-            item.category = (up.contains("GAME") || up.contains("ИГР")) ? "Games" : "Apps";
+            item.category = isGameCategory(up) ? "Games" : "Apps";
         } else {
             item.category = "Apps";
         }
+    }
+
+    private static boolean isGameCategory(String up) {
+        if (up == null || up.length() == 0) return false;
+        return up.contains("GAME") || up.contains("ИГР")
+                || up.equals("SIMULATORS") || up.equals("ARCADE") || up.equals("ACTION")
+                || up.equals("ADVENTURE") || up.equals("RACING") || up.equals("PUZZLE")
+                || up.equals("STRATEGY") || up.equals("CASUAL") || up.equals("SPORTS")
+                || up.equals("RPG") || up.equals("SHOOTER") || up.equals("PLATFORMER")
+                || up.equals("SANDBOX") || up.equals("CARD") || up.equals("BOARD")
+                || up.equals("HORROR") || up.equals("FIGHTING") || up.equals("SURVIVAL")
+                || up.equals("QUEST") || up.equals("TRIVIA") || up.equals("WORD")
+                || up.equals("MUSIC_GAMES") || up.equals("FAMILY") || up.equals("ROLE_PLAYING");
     }
 
     public static String finskyUserAgent() {
@@ -904,56 +974,81 @@ public final class FdfeClient {
         if ("dalvik".equals(mode)) {
             return "Dalvik/1.6.0 (Linux; U; Android " + Build.VERSION.RELEASE + "; " + Build.MODEL + ")";
         }
-        return "InDEX-Apps/26.0.0 (Android " + Build.VERSION.RELEASE + ")";
+        return "InDEX-Apps/26.0.1 (Android " + Build.VERSION.RELEASE + ")";
     }
 
     private static Response.ResponseWrapper getProto(Context ctx, String urlStr) throws Exception {
-        HttpURLConnection conn = null;
-        try {
-            int t = ctx != null ? Prefs.getNetworkTimeoutMs(ctx) : 8000;
-            conn = (HttpURLConnection) new URL(urlStr).openConnection();
-            conn.setConnectTimeout(t);
-            conn.setReadTimeout(t + 6000);
-            conn.setRequestMethod("GET");
-            applyHeaders(ctx, conn);
-            int code = conn.getResponseCode();
-            if (code < 200 || code >= 300) {
-                throw new Exception("HTTP " + code);
+        int maxAttempts = ctx != null ? Prefs.getNetworkRetries(ctx) : 2;
+        Exception lastEx = null;
+        for (int attempt = 0; attempt < maxAttempts; attempt++) {
+            HttpURLConnection conn = null;
+            try {
+                int t = ctx != null ? Prefs.getNetworkTimeoutMs(ctx) : 8000;
+                conn = (HttpURLConnection) new URL(urlStr).openConnection();
+                conn.setConnectTimeout(t);
+                conn.setReadTimeout(t + 6000);
+                conn.setRequestMethod("GET");
+                applyHeaders(ctx, conn);
+                int code = conn.getResponseCode();
+                if (code < 200 || code >= 300) {
+                    throw new Exception("HTTP " + code);
+                }
+                return parseWrapper(readBytes(conn));
+            } catch (java.io.IOException e) {
+                lastEx = e;
+                if (attempt + 1 < maxAttempts) continue;
+                throw e;
+            } finally {
+                if (conn != null) conn.disconnect();
             }
-            return parseWrapper(readBytes(conn));
-        } finally {
-            if (conn != null) conn.disconnect();
         }
+        throw lastEx != null ? lastEx : new java.io.IOException("GET failed");
     }
 
     private static Response.ResponseWrapper postFormProto(Context ctx, String urlStr, String formBody) throws Exception {
-        HttpURLConnection conn = null;
-        try {
-            int t = ctx != null ? Prefs.getNetworkTimeoutMs(ctx) : 8000;
-            conn = (HttpURLConnection) new URL(urlStr).openConnection();
-            conn.setConnectTimeout(t);
-            conn.setReadTimeout(t + 6000);
-            conn.setRequestMethod("POST");
-            conn.setDoOutput(true);
-            applyHeaders(ctx, conn);
-            conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
-            byte[] bytes = formBody.getBytes("UTF-8");
-            conn.setFixedLengthStreamingMode(bytes.length);
-            OutputStream os = conn.getOutputStream();
-            os.write(bytes);
-            os.flush();
-            os.close();
-            int code = conn.getResponseCode();
-            if (code < 200 || code >= 300) {
-                throw new Exception("HTTP " + code);
+        int maxAttempts = ctx != null ? Prefs.getNetworkRetries(ctx) : 2;
+        Exception lastEx = null;
+        for (int attempt = 0; attempt < maxAttempts; attempt++) {
+            HttpURLConnection conn = null;
+            try {
+                int t = ctx != null ? Prefs.getNetworkTimeoutMs(ctx) : 8000;
+                conn = (HttpURLConnection) new URL(urlStr).openConnection();
+                conn.setConnectTimeout(t);
+                conn.setReadTimeout(t + 6000);
+                conn.setRequestMethod("POST");
+                conn.setDoOutput(true);
+                applyHeaders(ctx, conn);
+                conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
+                byte[] bytes = formBody.getBytes("UTF-8");
+                conn.setFixedLengthStreamingMode(bytes.length);
+                OutputStream os = null;
+                try {
+                    os = conn.getOutputStream();
+                    os.write(bytes);
+                    os.flush();
+                } finally {
+                    if (os != null) try { os.close(); } catch (Exception ignored) {}
+                }
+                int code = conn.getResponseCode();
+                if (code < 200 || code >= 300) {
+                    throw new Exception("HTTP " + code);
+                }
+                return parseWrapper(readBytes(conn));
+            } catch (java.io.IOException e) {
+                lastEx = e;
+                if (attempt + 1 < maxAttempts) continue;
+                throw e;
+            } finally {
+                if (conn != null) conn.disconnect();
             }
-            return parseWrapper(readBytes(conn));
-        } finally {
-            if (conn != null) conn.disconnect();
         }
+        throw lastEx != null ? lastEx : new java.io.IOException("POST failed");
     }
 
     private static void applyHeaders(Context ctx, HttpURLConnection conn) {
+        if (Build.VERSION.SDK_INT < 19) {
+            conn.setRequestProperty("Connection", "close");
+        }
         conn.setRequestProperty("User-Agent", effectiveUserAgent(ctx));
         conn.setRequestProperty("Accept-Encoding", "gzip");
         conn.setRequestProperty("X-DFE-Client-Id", "am-android-google");
@@ -982,41 +1077,58 @@ public final class FdfeClient {
         conn.setRequestProperty("X-DFE-Device-Id", androidId);
         conn.setRequestProperty("X-DFE-Public-Android-Id", androidId);
         conn.setRequestProperty("X-DFE-SmallestScreenWidthDp", swDp);
+        if (ctx != null && Prefs.isLoggedIn(ctx)) {
+            String tok = Prefs.getAccountToken(ctx);
+            if (notEmpty(tok)) {
+                conn.setRequestProperty("Authorization", "Bearer " + tok);
+                conn.setRequestProperty("X-Auth-Token", tok);
+                conn.setRequestProperty("X-Account-Token", tok);
+            }
+        }
     }
 
     private static byte[] readBytes(HttpURLConnection conn) throws Exception {
-        InputStream is = conn.getInputStream();
-        String enc = conn.getContentEncoding();
-        if (enc != null && enc.toLowerCase(Locale.US).contains("gzip")) {
-            is = new GZIPInputStream(is);
+        InputStream is = null;
+        try {
+            is = conn.getInputStream();
+            String enc = conn.getContentEncoding();
+            if (enc != null && enc.toLowerCase(Locale.US).contains("gzip")) {
+                is = new GZIPInputStream(is);
+            }
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = is.read(buf)) != -1) {
+                baos.write(buf, 0, n);
+            }
+            return baos.toByteArray();
+        } finally {
+            if (is != null) try { is.close(); } catch (Exception ignored) {}
         }
-        ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        byte[] buf = new byte[8192];
-        int n;
-        while ((n = is.read(buf)) != -1) {
-            baos.write(buf, 0, n);
-        }
-        is.close();
-        return baos.toByteArray();
     }
 
     private static Response.ResponseWrapper parseWrapper(byte[] data) throws Exception {
         if (data == null || data.length == 0) return null;
         if (data.length >= 2 && (data[0] & 0xFF) == 0x1F && (data[1] & 0xFF) == 0x8B) {
-            GZIPInputStream gis = new GZIPInputStream(new ByteArrayInputStream(data));
-            ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = gis.read(buf)) != -1) {
-                baos.write(buf, 0, n);
+            GZIPInputStream gis = null;
+            try {
+                gis = new GZIPInputStream(new ByteArrayInputStream(data));
+                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = gis.read(buf)) != -1) {
+                    baos.write(buf, 0, n);
+                }
+                data = baos.toByteArray();
+            } finally {
+                if (gis != null) try { gis.close(); } catch (Exception ignored) {}
             }
-            gis.close();
-            data = baos.toByteArray();
         }
         return Response.ResponseWrapper.parseFrom(data);
     }
 
     private static String joinUrl(String base, String rel) {
+        if (base == null) base = Prefs.DEFAULT_SERVER_URL;
         if (rel == null) return base;
         if (rel.startsWith("http://") || rel.startsWith("https://")) return rel;
         while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
